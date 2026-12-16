@@ -1,0 +1,246 @@
+import * as api from "./api.js";
+
+export function createPlayer(container) {
+  const video = container.querySelector("video");
+  const overlay = container.querySelector("#player-overlay");
+  const seekBar = container.querySelector(".seek");
+  const timeDisplay = container.querySelector(".time");
+  const playBtn = container.querySelector('[data-act="play"]');
+  const skipBtn = container.querySelector("#skip-btn");
+  const spinner = container.querySelector(".player-spinner");
+  const toast = container.querySelector(".player-toast");
+  const subDelayDisplay = container.querySelector(".sub-delay-display");
+
+  let hls = null;
+  let skipSegments = [];
+  let subtitleDelayMs = 0;
+  let currentMetaId = null;
+  let currentVideoId = null;
+  let progressTimer = null;
+  let destroyed = false;
+
+  function fmt(s) {
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${m}:${sec.toString().padStart(2, "0")}`;
+  }
+
+  function showToast(msg, duration = 800) {
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), duration);
+  }
+
+  function updateTime() {
+    if (destroyed) return;
+    const cur = video.currentTime;
+    const dur = video.duration || 0;
+    timeDisplay.textContent = `${fmt(cur)} / ${fmt(dur)}`;
+    if (dur > 0) seekBar.value = Math.round((cur / dur) * 1000);
+
+    // Check skip segments
+    const curMs = cur * 1000;
+    const activeSkip = skipSegments.find((s) => curMs >= s.startMs && curMs < s.endMs);
+    if (activeSkip) {
+      skipBtn.classList.add("visible");
+      skipBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg> Skip ${activeSkip.type}`;
+      skipBtn.onclick = () => {
+        video.currentTime = activeSkip.endMs / 1000;
+        skipBtn.classList.remove("visible");
+      };
+    } else {
+      skipBtn.classList.remove("visible");
+    }
+  }
+
+  video.addEventListener("timeupdate", updateTime);
+  const playSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+  const pauseSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+
+  video.addEventListener("play", () => {
+    container.querySelector(".player").dataset.state = "playing";
+    playBtn.innerHTML = pauseSvg;
+  });
+  video.addEventListener("pause", () => {
+    container.querySelector(".player").dataset.state = "paused";
+    playBtn.innerHTML = playSvg;
+  });
+  video.addEventListener("waiting", () => { spinner.hidden = false; });
+  video.addEventListener("canplay", () => { spinner.hidden = true; });
+  video.addEventListener("error", () => {
+    spinner.hidden = true;
+    const err = video.error;
+    if (err) {
+      const msgs = {
+        1: "Playback aborted",
+        2: "Network error — check your connection",
+        3: "Stream format not supported by browser (try a different stream)",
+        4: "Stream format not supported by browser (try a different stream)",
+      };
+      showToast(msgs[err.code] || "Playback error", 4000);
+    }
+  });
+  video.addEventListener("ended", () => {
+    saveProgress();
+    if (typeof window.__onVideoEnded === "function") window.__onVideoEnded();
+  });
+
+  seekBar.addEventListener("input", () => {
+    if (video.duration) video.currentTime = (seekBar.value / 1000) * video.duration;
+  });
+
+  // Controls
+  overlay.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (!act) return;
+    switch (act) {
+      case "play":
+        video.paused ? video.play() : video.pause();
+        break;
+      case "back":
+        video.currentTime = Math.max(0, video.currentTime - 10);
+        showToast("-10s");
+        break;
+      case "fwd":
+        video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+        showToast("+10s");
+        break;
+      case "fullscreen":
+        if (document.fullscreenElement) document.exitFullscreen();
+        else container.querySelector(".player").requestFullscreen?.();
+        break;
+      case "sub-delay-down":
+        subtitleDelayMs -= 100;
+        subDelayDisplay.textContent = `${subtitleDelayMs}ms`;
+        break;
+      case "sub-delay-up":
+        subtitleDelayMs += 100;
+        subDelayDisplay.textContent = `${subtitleDelayMs}ms`;
+        break;
+    }
+  });
+
+  // Keyboard
+  document.addEventListener("keydown", (e) => {
+    if (destroyed || !video.src) return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    switch (e.key) {
+      case " ":
+      case "k":
+        e.preventDefault();
+        video.paused ? video.play() : video.pause();
+        break;
+      case "ArrowLeft":
+        video.currentTime = Math.max(0, video.currentTime - 10);
+        showToast("-10s");
+        break;
+      case "ArrowRight":
+        video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+        showToast("+10s");
+        break;
+      case "f":
+        if (document.fullscreenElement) document.exitFullscreen();
+        else container.querySelector(".player").requestFullscreen?.();
+        break;
+    }
+  });
+
+  function saveProgress() {
+    if (!currentVideoId || !currentMetaId || !video.duration) return;
+    api.library.saveProgress({
+      videoId: currentVideoId,
+      metaId: currentMetaId,
+      timeOffset: video.currentTime,
+      duration: video.duration,
+    }).catch(() => {});
+  }
+
+  function startProgressTracking() {
+    if (progressTimer) clearInterval(progressTimer);
+    progressTimer = setInterval(() => {
+      if (!video.paused && video.currentTime > 0) saveProgress();
+    }, 15_000);
+  }
+
+  return {
+    async load(streamUrl, opts = {}) {
+      currentMetaId = opts.metaId;
+      currentVideoId = opts.videoId;
+      skipSegments = [];
+      subtitleDelayMs = 0;
+      subDelayDisplay.textContent = "0ms";
+
+      // Destroy previous HLS instance
+      if (hls) { hls.destroy(); hls = null; }
+
+      // Proxy external URLs through our server to avoid CORS
+      let playUrl = streamUrl;
+      if (streamUrl.startsWith("http") && !streamUrl.startsWith(window.location.origin)) {
+        playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(streamUrl)}`;
+      }
+
+      if (playUrl.includes(".m3u8") && window.Hls?.isSupported()) {
+        hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
+        hls.loadSource(playUrl);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+        hls.on(window.Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) {
+            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+          }
+        });
+      } else {
+        video.src = playUrl;
+        video.play().catch(() => {});
+      }
+
+      // Resume from saved progress
+      if (opts.videoId) {
+        try {
+          const progress = await api.library.getProgress(opts.videoId);
+          if (progress.timeOffset > 0 && progress.duration > 0 && progress.timeOffset / progress.duration < 0.95) {
+            video.currentTime = progress.timeOffset;
+            showToast(`Resuming at ${fmt(progress.timeOffset)}`);
+          }
+        } catch {}
+      }
+
+      startProgressTracking();
+
+      // Load skip segments
+      if (opts.imdbId) {
+        try {
+          const { segments } = await api.skip.get(opts.imdbId, { season: opts.season, episode: opts.episode });
+          skipSegments = segments || [];
+        } catch {}
+      }
+
+      // Load subtitle preferences
+      if (opts.videoId) {
+        try {
+          const prefs = await api.subtitles.getPrefs(opts.videoId);
+          if (prefs.delayMs) {
+            subtitleDelayMs = prefs.delayMs;
+            subDelayDisplay.textContent = `${subtitleDelayMs}ms`;
+          }
+        } catch {}
+      }
+    },
+
+    destroy() {
+      destroyed = true;
+      saveProgress();
+      if (subtitleDelayMs !== 0 && currentVideoId) {
+        api.subtitles.savePrefs(currentVideoId, undefined, subtitleDelayMs).catch(() => {});
+      }
+      if (progressTimer) clearInterval(progressTimer);
+      if (hls) { hls.destroy(); hls = null; }
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    },
+
+    get subtitleDelay() { return subtitleDelayMs; },
+  };
+}

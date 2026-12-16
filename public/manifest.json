@@ -1,0 +1,14 @@
+{
+  "name": "Lumina",
+  "short_name": "Lumina",
+  "description": "Personal streaming app with Stremio add-on support",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08080c",
+  "theme_color": "#08080c",
+  "icons": [
+    { "src": "icons/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
