@@ -57,13 +57,18 @@ export function createPlayer(container) {
   const playSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
   const pauseSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
+  const playerEl = container.querySelector(".player");
+
   video.addEventListener("play", () => {
-    container.querySelector(".player").dataset.state = "playing";
+    playerEl.dataset.state = "playing";
     playBtn.innerHTML = pauseSvg;
   });
   video.addEventListener("pause", () => {
-    container.querySelector(".player").dataset.state = "paused";
+    playerEl.dataset.state = "paused";
     playBtn.innerHTML = playSvg;
+  });
+  video.addEventListener("loadeddata", () => {
+    playerEl.dataset.state = "paused";
   });
   video.addEventListener("waiting", () => { spinner.hidden = false; });
   video.addEventListener("canplay", () => { spinner.hidden = true; });

@@ -142,21 +142,24 @@ function renderStreamBadges(quality) {
 }
 
 export function renderDetail(meta, { streams = [], episodes = [], progress = [], onStreamSelect, onEpisodeSelect }) {
-  const tpl = document.getElementById("tpl-player").content.cloneNode(true);
-  const section = tpl.querySelector(".watch");
+  const tpl = document.getElementById("tpl-detail").content.cloneNode(true);
+  const section = tpl.querySelector(".detail-page");
 
-  section.querySelector(".watch-title").textContent = meta.name;
-  section.querySelector(".watch-desc").textContent = meta.description || "";
+  const bg = meta.background || meta.poster || "";
+  if (bg) {
+    section.querySelector("#detail-backdrop").style.backgroundImage = `url('${bg}')`;
+  }
 
-  const infoRow = document.createElement("div");
-  infoRow.className = "watch-info-row";
+  section.querySelector(".detail-title").textContent = meta.name;
+  section.querySelector(".detail-desc").textContent = meta.description || "";
+
+  const infoRow = section.querySelector(".detail-info-row");
   const infoParts = [];
-  if (meta.imdbRating) infoParts.push(`<span class="watch-rating">${meta.imdbRating}</span>`);
+  if (meta.imdbRating) infoParts.push(`<span class="detail-rating">${meta.imdbRating}</span>`);
   if (meta.releaseInfo) infoParts.push(`<span>${esc(meta.releaseInfo)}</span>`);
   if (meta.runtime) infoParts.push(`<span>${esc(meta.runtime)}</span>`);
   if (meta.genres?.length) infoParts.push(`<span>${esc(meta.genres.slice(0, 3).join(", "))}</span>`);
-  infoRow.innerHTML = infoParts.join('<span style="color:#333">•</span>');
-  section.querySelector(".watch-title").after(infoRow);
+  infoRow.innerHTML = infoParts.join('<span class="detail-dot">•</span>');
 
   // Streams with filtering
   const streamList = section.querySelector("#stream-list");
@@ -267,6 +270,9 @@ export function renderStreamList(container, streams, onStreamSelect) {
       const origIdx = enriched.indexOf(s);
       return `
       <div class="stream-item" data-idx="${origIdx}">
+        <div class="stream-play-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </div>
         <div class="stream-info">
           <div class="stream-name">${esc(s.name || "Stream")}</div>
           <div class="stream-desc">${esc(s.description || "")}</div>

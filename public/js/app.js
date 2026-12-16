@@ -206,6 +206,18 @@ async function showSearch(query) {
   }
 }
 
+function openPlayer(streamUrl, opts) {
+  const view = document.getElementById("view");
+  const tpl = document.getElementById("tpl-player").content.cloneNode(true);
+  const section = tpl.querySelector(".watch");
+  view.innerHTML = "";
+  view.appendChild(section);
+
+  if (player) player.destroy();
+  player = createPlayer(section);
+  player.load(streamUrl, opts);
+}
+
 async function showDetail(type, id) {
   renderSkeleton(1);
   try {
@@ -231,26 +243,25 @@ async function showDetail(type, id) {
 
     let currentVideoId = firstVideoId;
 
+    function playStream(stream, vidId) {
+      if (!stream.url && !stream.ytId) return;
+      const streamUrl = stream.url || (stream.ytId ? `https://www.youtube.com/watch?v=${stream.ytId}` : "");
+      if (!streamUrl) return;
+      const parts = (vidId || "").split(":");
+      openPlayer(streamUrl, {
+        metaId: id,
+        videoId: vidId,
+        imdbId: id.startsWith("tt") ? id : undefined,
+        season: parts[1],
+        episode: parts[2],
+      });
+    }
+
     const container = renderDetail(metaData, {
       streams: initialStreams,
       episodes,
       progress,
-      onStreamSelect: (stream) => {
-        if (!stream.url && !stream.ytId) return;
-        const streamUrl = stream.url || (stream.ytId ? `https://www.youtube.com/watch?v=${stream.ytId}` : "");
-        if (!streamUrl) return;
-
-        if (player) player.destroy();
-        player = createPlayer(container);
-        const parts = (currentVideoId || "").split(":");
-        player.load(streamUrl, {
-          metaId: id,
-          videoId: currentVideoId,
-          imdbId: id.startsWith("tt") ? id : undefined,
-          season: parts[1],
-          episode: parts[2],
-        });
-      },
+      onStreamSelect: (stream) => playStream(stream, currentVideoId),
       onEpisodeSelect: async (ep) => {
         currentVideoId = ep.id;
         try {
@@ -259,17 +270,7 @@ async function showDetail(type, id) {
           renderStreamList(streamList, s, (stream) => {
             if (!stream?.url) return;
             streamList.querySelectorAll(".stream-item").forEach((el) => el.classList.remove("active"));
-
-            if (player) player.destroy();
-            player = createPlayer(container);
-            const parts = ep.id.split(":");
-            player.load(stream.url, {
-              metaId: id,
-              videoId: ep.id,
-              imdbId: id.startsWith("tt") ? id : undefined,
-              season: parts[1],
-              episode: parts[2],
-            });
+            playStream(stream, ep.id);
           });
         } catch {}
       },

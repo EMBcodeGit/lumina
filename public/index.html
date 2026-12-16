@@ -68,10 +68,35 @@
   </main>
 
   <!-- Templates -->
+  <template id="tpl-detail">
+    <section class="detail-page">
+      <div class="detail-backdrop" id="detail-backdrop"></div>
+      <div class="detail-content">
+        <div class="detail-left">
+          <h1 class="detail-title"></h1>
+          <div class="detail-info-row"></div>
+          <p class="detail-desc"></p>
+          <div class="episode-list" id="episode-list"></div>
+        </div>
+        <div class="detail-right">
+          <div class="stream-panel" id="stream-panel">
+            <div class="stream-list" id="stream-list">
+              <div class="stream-loading"><div class="loading-spinner"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </template>
+
   <template id="tpl-player">
     <section class="watch">
-      <div class="player" data-state="paused">
+      <div class="player" data-state="loading">
         <video playsinline preload="metadata"></video>
+        <div class="player-loading" id="player-loading">
+          <div class="loading-spinner"></div>
+          <p class="player-loading-text">Loading stream...</p>
+        </div>
         <div class="player-overlay" id="player-overlay">
           <div class="skip-btn" id="skip-btn"></div>
           <div class="player-toast" aria-live="polite"></div>
@@ -111,12 +136,6 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="watch-meta">
-        <h1 class="watch-title"></h1>
-        <p class="watch-desc"></p>
-        <div class="stream-list" id="stream-list"></div>
-        <div class="episode-list" id="episode-list"></div>
       </div>
     </section>
   </template>
