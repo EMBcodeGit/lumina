@@ -74,6 +74,7 @@ export function createPlayer(container) {
   video.addEventListener("canplay", () => { spinner.hidden = true; });
   video.addEventListener("error", () => {
     spinner.hidden = true;
+    playerEl.dataset.state = "paused";
     const err = video.error;
     if (err) {
       const msgs = {
@@ -258,10 +259,21 @@ export function createPlayer(container) {
       }
 
       if (isExternal) {
-        // Debrid/resolve URLs play direct — never proxy large files through Vercel
         const isDebrid = /torrentio\.strem\.fun\/resolve|torbox|debrid|\.torbox\.|premiumize|alldebrid/i.test(streamUrl);
         if (isDebrid) {
-          playUrl = streamUrl;
+          // Resolve redirect server-side to get final playable URL
+          try {
+            const resolveResp = await fetch(`${window.location.origin}/api/resolve?url=${encodeURIComponent(streamUrl)}`);
+            const resolved = await resolveResp.json();
+            if (resolved.downloading) {
+              showToast("TorBox is downloading this file — try again in a minute", 5000);
+              playerEl.dataset.state = "paused";
+              return;
+            }
+            playUrl = resolved.url || streamUrl;
+          } catch {
+            playUrl = streamUrl;
+          }
         } else {
           // For other external URLs, try direct then fall back to proxy
           try {
@@ -278,6 +290,18 @@ export function createPlayer(container) {
       }
 
       video.crossOrigin = null;
+
+      // Loading timeout: if no data after 15s, hide overlay and show error
+      const loadTimeout = setTimeout(() => {
+        if (playerEl.dataset.state === "loading") {
+          playerEl.dataset.state = "paused";
+          showToast("Stream is taking too long — try another one", 5000);
+        }
+      }, 15000);
+      const clearLoadTimeout = () => clearTimeout(loadTimeout);
+      video.addEventListener("loadeddata", clearLoadTimeout, { once: true });
+      video.addEventListener("error", clearLoadTimeout, { once: true });
+
       await tryPlay(playUrl);
 
       // Resume from saved progress
