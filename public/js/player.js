@@ -173,27 +173,49 @@ export function createPlayer(container) {
       // Destroy previous HLS instance
       if (hls) { hls.destroy(); hls = null; }
 
-      // Proxy external URLs through our server to avoid CORS
+      // Try direct URL first; proxy through our server only if CORS blocks it
       let playUrl = streamUrl;
-      if (streamUrl.startsWith("http") && !streamUrl.startsWith(window.location.origin)) {
-        playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(streamUrl)}`;
+      const isExternal = streamUrl.startsWith("http") && !streamUrl.startsWith(window.location.origin);
+      const proxyUrl = isExternal
+        ? `${window.location.origin}/api/proxy?url=${encodeURIComponent(streamUrl)}`
+        : streamUrl;
+
+      async function tryPlay(url) {
+        if (url.includes(".m3u8") && window.Hls?.isSupported()) {
+          hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
+          hls.loadSource(url);
+          hls.attachMedia(video);
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+          hls.on(window.Hls.Events.ERROR, (_e, data) => {
+            if (data.fatal) {
+              if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+              else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            }
+          });
+        } else {
+          video.src = url;
+          video.play().catch(() => {});
+        }
       }
 
-      if (playUrl.includes(".m3u8") && window.Hls?.isSupported()) {
-        hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
-        hls.loadSource(playUrl);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
-        hls.on(window.Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) {
-            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-            else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+      if (isExternal) {
+        // Try direct first (many streams allow direct access), fall back to proxy
+        video.crossOrigin = "anonymous";
+        try {
+          const probe = await fetch(streamUrl, { method: "HEAD", mode: "cors" }).catch(() => null);
+          if (probe && probe.ok) {
+            playUrl = streamUrl;
+          } else {
+            playUrl = proxyUrl;
+            video.crossOrigin = null;
           }
-        });
-      } else {
-        video.src = playUrl;
-        video.play().catch(() => {});
+        } catch {
+          playUrl = proxyUrl;
+          video.crossOrigin = null;
+        }
       }
+
+      await tryPlay(playUrl);
 
       // Resume from saved progress
       if (opts.videoId) {

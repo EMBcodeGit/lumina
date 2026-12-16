@@ -101,30 +101,37 @@ async function showHome() {
     const viewEl = document.getElementById("view");
     viewEl.innerHTML = "";
 
-    // Fetch first catalog for hero
-    let heroShown = false;
-    const toShow = catalogs.slice(0, 6);
+    const movieCatalogs = catalogs.filter((c) => c.catalog.type === "movie");
+    const seriesCatalogs = catalogs.filter((c) => c.catalog.type === "series");
 
-    for (let i = 0; i < toShow.length; i++) {
-      const cat = toShow[i];
+    let heroShown = false;
+    const shown = new Set();
+
+    const addRow = async (cat, label) => {
+      const key = `${cat.catalog.type}:${cat.catalog.id}`;
+      if (shown.has(key)) return;
+      shown.add(key);
       try {
         const { metas } = await api.catalog.get(cat.catalog.type, cat.catalog.id);
-        if (!metas.length) continue;
+        if (!metas.length) return;
 
-        // Show hero from first catalog's first item
         if (!heroShown && metas[0]?.poster) {
-          const heroMeta = metas[0];
-          const hero = renderHero(heroMeta);
-          viewEl.appendChild(hero);
+          viewEl.appendChild(renderHero(metas[0]));
           heroShown = true;
         }
 
-        const row = renderRow(metas.slice(0, 25), {
-          heading: cat.catalog.name || cat.catalog.id,
+        viewEl.appendChild(renderRow(metas.slice(0, 25), {
+          heading: label || cat.catalog.name || cat.catalog.id,
           addonName: cat.addonName,
-        });
-        viewEl.appendChild(row);
+        }));
       } catch {}
+    };
+
+    // Interleave movie and series catalogs: Popular Movies, Popular Series, etc.
+    const maxRows = Math.max(movieCatalogs.length, seriesCatalogs.length);
+    for (let i = 0; i < Math.min(maxRows, 4); i++) {
+      if (movieCatalogs[i]) await addRow(movieCatalogs[i]);
+      if (seriesCatalogs[i]) await addRow(seriesCatalogs[i]);
     }
 
     if (!viewEl.children.length) renderMessage("No content available. Check your add-ons.");
