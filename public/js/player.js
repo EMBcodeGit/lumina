@@ -266,60 +266,47 @@ export function createPlayer(container) {
           // Resolve redirect server-side to get final playable URL
           try {
             const resolveResp = await fetch(`${window.location.origin}/api/resolve?url=${encodeURIComponent(streamUrl)}`);
-            const resolved = await resolveResp.json();
-            if (resolved.downloading) {
+            const resolvedData = await resolveResp.json();
+            if (resolvedData.downloading) {
               showToast("TorBox is downloading this file — try again in a minute", 5000);
               playerEl.dataset.state = "paused";
               return;
             }
-            playUrl = resolved.url || streamUrl;
-          } catch {
-            playUrl = streamUrl;
-          }
-        } else {
-          // For other external URLs, try direct then fall back to proxy
-          try {
-            const probe = await fetch(streamUrl, { method: "HEAD", mode: "cors" }).catch(() => null);
-            if (probe && probe.ok) {
-              playUrl = streamUrl;
-            } else {
-              playUrl = proxyUrl;
-            }
+            const cdnUrl = resolvedData.url || streamUrl;
+            // Always proxy debrid streams — fixes CORS, MIME type, and content-disposition issues
+            playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;
           } catch {
             playUrl = proxyUrl;
           }
+        } else {
+          playUrl = proxyUrl;
         }
       }
 
-      video.crossOrigin = null;
-
-      // Try direct URL first; if it fails to load within 8s, fall back to proxy
-      let resolved = false;
-      const onLoaded = () => { resolved = true; };
-      video.addEventListener("loadeddata", onLoaded, { once: true });
+      video.crossOrigin = "anonymous";
 
       await tryPlay(playUrl);
 
-      // Wait up to 8s for data to load
-      await new Promise((r) => setTimeout(r, 8000));
+      // If no data after 15s, show error
+      await new Promise((r) => {
+        const check = () => {
+          if (video.readyState >= 2) return r(undefined);
+          setTimeout(check, 1000);
+        };
+        setTimeout(() => r(undefined), 15000);
+        check();
+      });
 
-      if (!resolved && video.readyState < 2 && isExternal) {
-        // Direct URL failed — try proxy
-        showToast("Switching to proxy...", 2000);
-        const proxyFallback = `${window.location.origin}/api/proxy?url=${encodeURIComponent(playUrl)}`;
-        if (hls) { hls.destroy(); hls = null; }
-        video.removeEventListener("loadeddata", onLoaded);
-        await tryPlay(proxyFallback);
-
-        // Wait another 10s for proxy
-        await new Promise((r) => setTimeout(r, 10000));
-        if (video.readyState < 2) {
-          playerEl.dataset.state = "paused";
-          showToast("Stream failed to load — try a smaller file or different stream", 5000);
-          return;
+      if (video.readyState < 2) {
+        playerEl.dataset.state = "paused";
+        const errCode = video.error?.code;
+        if (errCode === 4) {
+          showToast("This stream format isn't supported on your device — try a different stream", 5000);
+        } else {
+          showToast("Stream failed to load — try a different stream", 5000);
         }
+        return;
       }
-      video.removeEventListener("loadeddata", onLoaded);
 
       // Resume from saved progress
       if (opts.videoId) {

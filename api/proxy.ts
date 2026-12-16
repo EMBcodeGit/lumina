@@ -22,11 +22,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     res.status(response.status);
 
-    const passthroughHeaders = ["content-type", "content-length", "content-range", "accept-ranges", "content-disposition"];
+    // Detect video MIME type from URL extension
+    const mimeMap: Record<string, string> = {
+      ".mp4": "video/mp4", ".mkv": "video/x-matroska", ".webm": "video/webm",
+      ".avi": "video/x-msvideo", ".mov": "video/quicktime", ".ts": "video/mp2t",
+      ".m3u8": "application/vnd.apple.mpegurl",
+    };
+    const urlPath = new URL(url).pathname.toLowerCase();
+    const ext = Object.keys(mimeMap).find((e) => urlPath.endsWith(e));
+    const videoMime = ext ? mimeMap[ext] : null;
+
+    const passthroughHeaders = ["content-length", "content-range", "accept-ranges"];
     for (const h of passthroughHeaders) {
       const val = response.headers.get(h);
       if (val) res.setHeader(h, val);
     }
+    // Set correct content-type for video (upstream often sends application/octet-stream)
+    res.setHeader("content-type", videoMime || response.headers.get("content-type") || "application/octet-stream");
+    // Never send content-disposition: attachment — we want inline playback
 
     if (!response.body) { res.end(); return; }
 
