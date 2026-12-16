@@ -122,6 +122,9 @@ export function createPlayer(container) {
         subtitleDelayMs += 100;
         subDelayDisplay.textContent = `${subtitleDelayMs}ms`;
         break;
+      case "subs":
+        toggleSubtitleMenu();
+        break;
     }
   });
 
@@ -167,6 +170,57 @@ export function createPlayer(container) {
     }, 15_000);
   }
 
+  let subtitles = [];
+  let subMenuOpen = false;
+
+  function toggleSubtitleMenu() {
+    let menu = container.querySelector(".sub-menu");
+    if (menu) { menu.remove(); subMenuOpen = false; return; }
+    subMenuOpen = true;
+    menu = document.createElement("div");
+    menu.className = "sub-menu";
+    let html = '<div class="sub-menu-title">Subtitles</div>';
+    html += `<div class="sub-menu-item${!video.textTracks.length || (video.textTracks[0] && video.textTracks[0].mode === "disabled") ? " active" : ""}" data-sub-idx="-1">Off</div>`;
+    subtitles.forEach((s, i) => {
+      const active = video.textTracks[i] && video.textTracks[i].mode === "showing";
+      html += `<div class="sub-menu-item${active ? " active" : ""}" data-sub-idx="${i}">${s.lang || "Unknown"}</div>`;
+    });
+    if (!subtitles.length) {
+      html += '<div class="sub-menu-item disabled">No subtitles available</div>';
+    }
+    menu.innerHTML = html;
+    menu.addEventListener("click", (e) => {
+      const item = e.target.closest("[data-sub-idx]");
+      if (!item) return;
+      const idx = Number(item.dataset.subIdx);
+      for (let i = 0; i < video.textTracks.length; i++) {
+        video.textTracks[i].mode = i === idx ? "showing" : "disabled";
+      }
+      menu.remove();
+      subMenuOpen = false;
+      showToast(idx === -1 ? "Subtitles off" : `Subtitles: ${subtitles[idx]?.lang || "On"}`);
+    });
+    overlay.appendChild(menu);
+  }
+
+  async function loadSubtitles(type, videoId) {
+    try {
+      const data = await api.subtitles.get(type, videoId);
+      subtitles = data.subtitles || [];
+      // Remove existing tracks
+      while (video.firstChild) video.removeChild(video.firstChild);
+      subtitles.forEach((s, i) => {
+        const track = document.createElement("track");
+        track.kind = "subtitles";
+        track.label = s.lang || `Track ${i + 1}`;
+        track.srclang = (s.lang || "en").substring(0, 2).toLowerCase();
+        track.src = s.url;
+        if (i === 0) track.default = true;
+        video.appendChild(track);
+      });
+    } catch {}
+  }
+
   return {
     async load(streamUrl, opts = {}) {
       currentMetaId = opts.metaId;
@@ -204,22 +258,26 @@ export function createPlayer(container) {
       }
 
       if (isExternal) {
-        // Try direct first (many streams allow direct access), fall back to proxy
-        video.crossOrigin = "anonymous";
-        try {
-          const probe = await fetch(streamUrl, { method: "HEAD", mode: "cors" }).catch(() => null);
-          if (probe && probe.ok) {
-            playUrl = streamUrl;
-          } else {
+        // Debrid/resolve URLs play direct — never proxy large files through Vercel
+        const isDebrid = /torrentio\.strem\.fun\/resolve|torbox|debrid|\.torbox\.|premiumize|alldebrid/i.test(streamUrl);
+        if (isDebrid) {
+          playUrl = streamUrl;
+        } else {
+          // For other external URLs, try direct then fall back to proxy
+          try {
+            const probe = await fetch(streamUrl, { method: "HEAD", mode: "cors" }).catch(() => null);
+            if (probe && probe.ok) {
+              playUrl = streamUrl;
+            } else {
+              playUrl = proxyUrl;
+            }
+          } catch {
             playUrl = proxyUrl;
-            video.crossOrigin = null;
           }
-        } catch {
-          playUrl = proxyUrl;
-          video.crossOrigin = null;
         }
       }
 
+      video.crossOrigin = null;
       await tryPlay(playUrl);
 
       // Resume from saved progress
@@ -241,6 +299,12 @@ export function createPlayer(container) {
           const { segments } = await api.skip.get(opts.imdbId, { season: opts.season, episode: opts.episode });
           skipSegments = segments || [];
         } catch {}
+      }
+
+      // Load subtitles
+      if (opts.videoId) {
+        const type = opts.metaId?.startsWith("tt") ? (opts.season ? "series" : "movie") : "movie";
+        loadSubtitles(type, opts.videoId);
       }
 
       // Load subtitle preferences

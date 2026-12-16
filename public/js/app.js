@@ -212,6 +212,7 @@ function openPlayer(streamUrl, opts) {
   const section = tpl.querySelector(".watch");
   view.innerHTML = "";
   view.appendChild(section);
+  window.scrollTo({ top: 0, behavior: "instant" });
 
   if (player) player.destroy();
   player = createPlayer(section);

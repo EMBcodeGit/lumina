@@ -1225,28 +1225,80 @@ html, body {
   border-radius: var(--radius-sm);
 }
 
+/* ========== SUBTITLE MENU ========== */
+.sub-menu {
+  position: absolute;
+  bottom: 80px;
+  right: 20px;
+  background: rgba(0,0,0,0.92);
+  backdrop-filter: blur(16px);
+  border-radius: var(--radius);
+  padding: 8px 0;
+  min-width: 180px;
+  max-height: 300px;
+  overflow-y: auto;
+  z-index: 10;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+.sub-menu-title {
+  padding: 8px 16px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.sub-menu-item {
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 0.88rem;
+  transition: background 0.15s;
+}
+.sub-menu-item:hover { background: rgba(255,255,255,0.1); }
+.sub-menu-item.active { color: var(--accent); font-weight: 600; }
+.sub-menu-item.disabled { color: var(--text-dim); cursor: default; }
+
 /* ========== MOBILE ========== */
 @media (max-width: 768px) {
   .sidebar { transform: translateX(-100%); }
   .sidebar.open { transform: translateX(0); }
   .content { margin-left: 0; }
   .menu-btn { display: flex; }
-  .view { padding: 0 16px 40px; }
-  .topbar { padding: 0 16px; }
-  .hero { height: 360px; margin: calc(-1 * var(--topbar-h)) -16px 20px; }
-  .hero-title { font-size: 2rem; }
-  .hero-content { left: 16px; bottom: 60px; max-width: 85%; }
+  .view { padding: 0 12px 40px; overflow-x: hidden; }
+  .topbar { padding: 0 12px; }
+  .hero { height: 320px; margin: calc(-1 * var(--topbar-h)) -12px 16px; }
+  .hero-title { font-size: 1.6rem; }
+  .hero-content { left: 12px; bottom: 50px; max-width: 90%; }
   .hero-btn { padding: 10px 20px; font-size: 0.88rem; }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
-  .card { --card-width: 115px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .card { --card-width: 105px; }
   .player { border-radius: 0; }
-  .detail-content { flex-direction: column; padding: 20px 16px 40px; }
+  .controls { padding: 0 10px 10px; }
+  .controls-row { flex-wrap: wrap; gap: 4px; }
+  .sub-controls { gap: 2px; }
+  .ctrl-btn { padding: 6px; }
+  .time { font-size: 0.72rem; }
+  .detail-page { overflow-x: hidden; }
+  .detail-content { flex-direction: column; padding: 16px 0 40px; gap: 20px; }
   .detail-left { max-width: none; }
   .detail-right { width: 100%; max-height: none; }
-  .detail-title { font-size: 1.6rem; }
+  .detail-title { font-size: 1.4rem; }
+  .detail-desc { font-size: 0.85rem; -webkit-line-clamp: 3; }
+  .detail-info-row { font-size: 0.8rem; }
+  .stream-panel { padding: 2px; }
+  .stream-item { padding: 10px 12px; flex-wrap: wrap; gap: 6px; }
+  .stream-info { min-width: 0; }
+  .stream-name { font-size: 0.82rem; white-space: normal; }
+  .stream-desc { white-space: normal; font-size: 0.72rem; }
+  .stream-badges { flex-wrap: wrap; gap: 4px; }
+  .stream-filters { flex-wrap: wrap; gap: 4px; padding: 8px; }
+  .stream-filter { padding: 4px 10px; font-size: 0.75rem; }
+  .stream-play-icon { width: 28px; height: 28px; margin-right: 8px; }
   .row-arrow { display: none; }
-  .stream-filters { gap: 6px; }
-  .modal { padding: 24px; border-radius: var(--radius); }
-  .next-episode-card { padding: 28px; }
+  .addon-card { padding: 14px; }
+  .modal { padding: 20px; border-radius: var(--radius); width: calc(100vw - 24px); }
+  .next-episode-card { padding: 24px; }
   .search { max-width: none; }
+  .sub-menu { right: 10px; bottom: 70px; min-width: 160px; }
+  .badge { font-size: 0.65rem; padding: 2px 6px; }
 }
