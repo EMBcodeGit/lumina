@@ -1,9 +1,9 @@
-import * as api from "./api.js";
-import { createPlayer } from "./player.js";
+import * as api from "./api.js?v=4";
+import { createPlayer } from "./player.js?v=4";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js";
+} from "./ui.js?v=4";
 
 let player = null;
 let appSettings = {};
