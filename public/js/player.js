@@ -215,8 +215,10 @@ export function createPlayer(container) {
         track.kind = "subtitles";
         track.label = s.lang || `Track ${i + 1}`;
         track.srclang = (s.lang || "en").substring(0, 2).toLowerCase();
-        track.src = s.url;
-        if (i === 0) track.default = true;
+        const subUrl = s.url.startsWith("http") && !s.url.startsWith(window.location.origin)
+          ? `${window.location.origin}/api/proxy?url=${encodeURIComponent(s.url)}`
+          : s.url;
+        track.src = subUrl;
         video.appendChild(track);
       });
     } catch {}
