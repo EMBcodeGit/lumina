@@ -268,14 +268,18 @@ export function renderStreamList(container, streams, onStreamSelect) {
 
     html += filtered.map((s, i) => {
       const origIdx = enriched.indexOf(s);
+      const hasUrl = !!(s.url || s.ytId);
+      const needsDebrid = !hasUrl && !!s.infoHash;
       return `
-      <div class="stream-item" data-idx="${origIdx}">
+      <div class="stream-item${needsDebrid ? " needs-debrid" : ""}" data-idx="${origIdx}">
         <div class="stream-play-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          ${hasUrl
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
+            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'}
         </div>
         <div class="stream-info">
           <div class="stream-name">${esc(s.name || "Stream")}</div>
-          <div class="stream-desc">${esc(s.description || "")}</div>
+          <div class="stream-desc">${esc(s.description || "")}${needsDebrid ? " · Requires Debrid" : ""}</div>
         </div>
         <div class="stream-badges">
           ${renderStreamBadges(s._quality)}

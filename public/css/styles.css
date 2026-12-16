@@ -868,6 +868,11 @@ html, body {
   opacity: 1;
   transform: scale(1.1);
 }
+.stream-item.needs-debrid .stream-play-icon {
+  background: var(--text-dim);
+  opacity: 0.4;
+}
+.stream-item.needs-debrid { opacity: 0.6; }
 
 .stream-info { flex: 1; min-width: 0; }
 .stream-name { font-weight: 600; font-size: 0.88rem; margin-bottom: 3px; }

@@ -244,7 +244,13 @@ async function showDetail(type, id) {
     let currentVideoId = firstVideoId;
 
     function playStream(stream, vidId) {
-      if (!stream.url && !stream.ytId) return;
+      if (!stream.url && !stream.ytId) {
+        const msg = stream.infoHash
+          ? "This stream requires a debrid service. Configure your Torrentio add-on with Real-Debrid or AllDebrid to get playable links."
+          : "No playable URL found for this stream.";
+        alert(msg);
+        return;
+      }
       const streamUrl = stream.url || (stream.ytId ? `https://www.youtube.com/watch?v=${stream.ytId}` : "");
       if (!streamUrl) return;
       const parts = (vidId || "").split(":");
