@@ -22,14 +22,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     res.status(response.status);
 
-    // Detect video MIME type from URL extension
+    // Detect video MIME type from URL path or content-disposition filename
     const mimeMap: Record<string, string> = {
       ".mp4": "video/mp4", ".mkv": "video/x-matroska", ".webm": "video/webm",
       ".avi": "video/x-msvideo", ".mov": "video/quicktime", ".ts": "video/mp2t",
       ".m3u8": "application/vnd.apple.mpegurl",
     };
     const urlPath = new URL(url).pathname.toLowerCase();
-    const ext = Object.keys(mimeMap).find((e) => urlPath.endsWith(e));
+    const disposition = response.headers.get("content-disposition") || "";
+    const filenameMatch = disposition.match(/filename[*]?=(?:UTF-8'')?["']?([^"';\n]+)/i);
+    const filename = filenameMatch ? filenameMatch[1].toLowerCase() : "";
+    const source = filename || urlPath;
+    const ext = Object.keys(mimeMap).find((e) => source.endsWith(e));
     const videoMime = ext ? mimeMap[ext] : null;
 
     const passthroughHeaders = ["content-length", "content-range", "accept-ranges"];
