@@ -293,18 +293,33 @@ export function createPlayer(container) {
 
       video.crossOrigin = null;
 
-      // Loading timeout: if no data after 15s, hide overlay and show error
-      const loadTimeout = setTimeout(() => {
-        if (playerEl.dataset.state === "loading") {
-          playerEl.dataset.state = "paused";
-          showToast("Stream is taking too long — try another one", 5000);
-        }
-      }, 15000);
-      const clearLoadTimeout = () => clearTimeout(loadTimeout);
-      video.addEventListener("loadeddata", clearLoadTimeout, { once: true });
-      video.addEventListener("error", clearLoadTimeout, { once: true });
+      // Try direct URL first; if it fails to load within 8s, fall back to proxy
+      let resolved = false;
+      const onLoaded = () => { resolved = true; };
+      video.addEventListener("loadeddata", onLoaded, { once: true });
 
       await tryPlay(playUrl);
+
+      // Wait up to 8s for data to load
+      await new Promise((r) => setTimeout(r, 8000));
+
+      if (!resolved && video.readyState < 2 && isExternal) {
+        // Direct URL failed — try proxy
+        showToast("Switching to proxy...", 2000);
+        const proxyFallback = `${window.location.origin}/api/proxy?url=${encodeURIComponent(playUrl)}`;
+        if (hls) { hls.destroy(); hls = null; }
+        video.removeEventListener("loadeddata", onLoaded);
+        await tryPlay(proxyFallback);
+
+        // Wait another 10s for proxy
+        await new Promise((r) => setTimeout(r, 10000));
+        if (video.readyState < 2) {
+          playerEl.dataset.state = "paused";
+          showToast("Stream failed to load — try a smaller file or different stream", 5000);
+          return;
+        }
+      }
+      video.removeEventListener("loadeddata", onLoaded);
 
       // Resume from saved progress
       if (opts.videoId) {

@@ -14,7 +14,7 @@
       ]
     },
     {
-      "source": "/(js|css)/(.*)",
+      "source": "/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
       ]
