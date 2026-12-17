@@ -54,7 +54,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         "-probesize", "10M", "-analyzeduration", "10M",
         "-i", "pipe:0",
         "-c", "copy",
-        "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+        "-f", "mp4",
         "-y", outPath,
       ]);
 
