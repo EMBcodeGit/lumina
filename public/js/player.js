@@ -193,6 +193,64 @@ export function createPlayer(container) {
     }, 15_000);
   }
 
+  function showExternalPlayerDialog(cdnUrl, container) {
+    document.body.classList.remove("immersive");
+    try { screen.orientation?.unlock?.(); } catch {}
+
+    const overlay = document.createElement("div");
+    overlay.className = "external-player-dialog";
+    overlay.innerHTML = `
+      <div class="epd-content">
+        <div class="epd-icon">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="2" y="3" width="20" height="14" rx="2"/>
+            <path d="M8 21h8M12 17v4"/>
+            <polygon points="10,7 10,13 15,10" fill="currentColor" stroke="none"/>
+          </svg>
+        </div>
+        <h3>Open in External Player</h3>
+        <p>iOS Safari can't play this video format directly. Choose a player you have installed:</p>
+        <button class="epd-btn epd-vlc" data-player="vlc">
+          <span>Open in VLC</span>
+          <small>Free — supports all formats</small>
+        </button>
+        <button class="epd-btn epd-outplayer" data-player="outplayer">
+          <span>Open in Outplayer</span>
+          <small>Free — optimized for iOS</small>
+        </button>
+        <button class="epd-btn epd-infuse" data-player="infuse">
+          <span>Open in Infuse</span>
+          <small>Premium player with Dolby support</small>
+        </button>
+        <a class="epd-link" href="https://apps.apple.com/app/vlc-media-player/id650377962" target="_blank">Don't have a player? Get VLC (free)</a>
+        <button class="epd-close">Cancel</button>
+      </div>
+    `;
+
+    overlay.querySelector(".epd-close").addEventListener("click", () => {
+      overlay.remove();
+      if (history.length > 1) history.back();
+    });
+
+    overlay.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-player]");
+      if (!btn) return;
+      const player = btn.dataset.player;
+      const encoded = encodeURIComponent(cdnUrl);
+      let url;
+      if (player === "vlc") {
+        url = "vlc-x-callback://x-callback-url/stream?url=" + encoded;
+      } else if (player === "outplayer") {
+        url = "outplayer://" + cdnUrl;
+      } else if (player === "infuse") {
+        url = "infuse://x-callback-url/play?url=" + encoded;
+      }
+      if (url) window.location.href = url;
+    });
+
+    container.appendChild(overlay);
+  }
+
   let subtitles = [];
   let subMenuOpen = false;
 
@@ -299,16 +357,18 @@ export function createPlayer(container) {
               return;
             }
             const cdnUrl = resolvedData.url || streamUrl;
-            const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-            if (isSafari || isIOS) {
-              // Safari/iOS can't play MKV — remux to MP4 server-side
-              // Use compat mode (H.264 transcode) unless stream name suggests x264
-              const streamName = (opts.streamName || "").toLowerCase();
-              const isH264 = /x264|h\.?264|avc/i.test(streamName);
-              const compatParam = isH264 ? "" : "&compat=1";
-              playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}${compatParam}`;
-              showToast(isH264 ? "Converting stream..." : "Transcoding for your device — may take longer...", 5000);
+            if (isIOS) {
+              // iOS Safari can't play MKV containers — open in external player
+              showExternalPlayerDialog(cdnUrl, container);
+              playerEl.dataset.state = "paused";
+              return;
+            }
+            const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+            if (isSafari) {
+              // Desktop Safari — try remux
+              playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
+              showToast("Converting stream...", 5000);
             } else {
               // Chrome/Firefox can play MKV directly via proxy
               playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;

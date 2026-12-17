@@ -1487,3 +1487,43 @@ body.immersive .player {
   .sub-menu { right: 10px; bottom: 70px; min-width: 160px; }
   .badge { font-size: 0.65rem; padding: 2px 6px; }
 }
+
+/* External player dialog (iOS) */
+.external-player-dialog {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,0.85);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.epd-content {
+  background: rgba(18,18,26,0.95);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 20px;
+  padding: 32px 24px;
+  max-width: 340px; width: 100%;
+  text-align: center;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.epd-icon { color: var(--accent, #6ec1e4); margin-bottom: 4px; }
+.epd-content h3 { font-size: 1.1rem; font-weight: 600; color: #fff; }
+.epd-content p { font-size: 0.85rem; color: rgba(255,255,255,0.6); line-height: 1.4; }
+.epd-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.06); color: #fff; cursor: pointer;
+  transition: background 0.2s;
+}
+.epd-btn:active { background: rgba(255,255,255,0.12); transform: scale(0.97); }
+.epd-btn span { font-size: 0.95rem; font-weight: 500; }
+.epd-btn small { font-size: 0.75rem; color: rgba(255,255,255,0.45); }
+.epd-vlc { border-color: rgba(255,140,0,0.3); }
+.epd-link {
+  font-size: 0.8rem; color: var(--accent, #6ec1e4);
+  text-decoration: none; padding: 8px 0;
+}
+.epd-close {
+  background: none; border: none; color: rgba(255,255,255,0.5);
+  font-size: 0.85rem; padding: 8px; cursor: pointer;
+}
