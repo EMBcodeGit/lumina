@@ -26,9 +26,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(502).json({ error: `upstream ${upstream.status}` });
     }
 
+    // Force matroska input format so ffmpeg doesn't need to seek
     const proc = spawn(ffmpegPath, [
       "-hide_banner",
-      "-loglevel", "error",
+      "-loglevel", "warning",
+      "-f", "matroska",
+      "-probesize", "10M",
+      "-analyzeduration", "10M",
       "-i", "pipe:0",
       "-c", "copy",
       "-f", "mp4",
@@ -40,17 +44,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader("Content-Type", "video/mp4");
     res.setHeader("Access-Control-Allow-Origin", "*");
 
-    // Pipe: CDN → ffmpeg stdin → ffmpeg stdout → response
     const nodeStream = Readable.fromWeb(upstream.body as any);
     nodeStream.pipe(proc.stdin);
 
-    nodeStream.on("error", () => { proc.stdin.end(); });
+    nodeStream.on("error", () => { try { proc.stdin.end(); } catch {} });
     proc.stdin.on("error", () => {});
 
     proc.stdout.pipe(res);
 
     let stderrBuf = "";
-    proc.stderr.on("data", (d: Buffer) => { stderrBuf += d.toString().slice(0, 500); });
+    proc.stderr.on("data", (d: Buffer) => {
+      stderrBuf += d.toString();
+      if (stderrBuf.length > 1000) stderrBuf = stderrBuf.slice(-1000);
+    });
 
     proc.on("error", (err) => {
       if (!res.headersSent) {
