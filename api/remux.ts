@@ -41,6 +41,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const outName = fileKey(url);
   const outPath = join(TMP, outName);
 
+  let stderrBuf = "";
   try {
     // If we already remuxed this file (same Lambda instance), serve it
     if (!existsSync(outPath)) {
@@ -53,7 +54,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         "-hide_banner", "-loglevel", "warning",
         "-probesize", "10M", "-analyzeduration", "10M",
         "-i", "pipe:0",
-        "-c", "copy",
+        "-map", "0:v:0", "-map", "0:a:0",
+        "-c:v", "copy",
+        "-c:a", "aac", "-b:a", "192k",
         "-f", "mp4",
         "-y", outPath,
       ]);
@@ -63,7 +66,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       nodeStream.on("error", () => { try { proc.stdin.end(); } catch {} });
       proc.stdin.on("error", () => {});
 
-      let stderrBuf = "";
       proc.stderr.on("data", (d: Buffer) => { stderrBuf += d.toString().slice(0, 2000); });
 
       await new Promise<void>((resolve, reject) => {
@@ -88,7 +90,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader("Content-Type", "video/mp4");
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Expose-Headers", "X-Video-Codec");
     res.setHeader("Cache-Control", "no-store");
+
+    // Parse codec info from ffmpeg stderr if available
+    const codecMatch = stderrBuf.match(/Video:\s*(\w+)/);
+    if (codecMatch) res.setHeader("X-Video-Codec", codecMatch[1]);
 
     const range = req.headers.range;
     if (range) {
