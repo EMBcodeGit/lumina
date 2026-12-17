@@ -2,77 +2,110 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { spawn } from "child_process";
 import ffmpegPath from "ffmpeg-static";
 import { Readable } from "stream";
+import { createReadStream, statSync, unlinkSync, readdirSync, existsSync } from "fs";
+import { createHash } from "crypto";
+import { join } from "path";
 
-export const config = {
-  maxDuration: 60,
-};
+export const config = { maxDuration: 60 };
+
+const TMP = "/tmp";
+
+function fileKey(url: string) {
+  return "remux-" + createHash("md5").update(url).digest("hex").slice(0, 12) + ".mp4";
+}
+
+function cleanup() {
+  try {
+    const now = Date.now();
+    for (const f of readdirSync(TMP)) {
+      if (!f.startsWith("remux-") || !f.endsWith(".mp4")) continue;
+      try {
+        const st = statSync(join(TMP, f));
+        if (now - st.mtimeMs > 5 * 60_000) unlinkSync(join(TMP, f));
+      } catch {}
+    }
+  } catch {}
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const url = req.query.url as string;
   if (!url || typeof url !== "string") {
     return res.status(400).json({ error: "url query parameter required" });
   }
-
   if (!ffmpegPath) {
     return res.status(500).json({ error: "ffmpeg not available" });
   }
 
-  try {
-    const upstream = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0" },
-    });
+  cleanup();
 
-    if (!upstream.ok || !upstream.body) {
-      return res.status(502).json({ error: `upstream ${upstream.status}` });
+  const outName = fileKey(url);
+  const outPath = join(TMP, outName);
+
+  try {
+    // If we already remuxed this file (same Lambda instance), serve it
+    if (!existsSync(outPath)) {
+      const upstream = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!upstream.ok || !upstream.body) {
+        return res.status(502).json({ error: `upstream ${upstream.status}` });
+      }
+
+      const proc = spawn(ffmpegPath!, [
+        "-hide_banner", "-loglevel", "error",
+        "-f", "matroska", "-probesize", "10M", "-analyzeduration", "10M",
+        "-i", "pipe:0",
+        "-c", "copy",
+        "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+        "-y", outPath,
+      ]);
+
+      const nodeStream = Readable.fromWeb(upstream.body as any);
+      nodeStream.pipe(proc.stdin);
+      nodeStream.on("error", () => { try { proc.stdin.end(); } catch {} });
+      proc.stdin.on("error", () => {});
+      proc.stderr.on("data", () => {});
+
+      await new Promise<void>((resolve, reject) => {
+        let clientClosed = false;
+        proc.on("close", (code) => {
+          if (clientClosed) return reject(new Error("client disconnected"));
+          if (code === 0) resolve();
+          else reject(new Error(`ffmpeg exit ${code}`));
+        });
+        proc.on("error", reject);
+        req.on("close", () => {
+          clientClosed = true;
+          nodeStream.destroy();
+          proc.kill("SIGKILL");
+        });
+      });
     }
 
-    const proc = spawn(ffmpegPath, [
-      "-hide_banner",
-      "-loglevel", "error",
-      "-f", "matroska",
-      "-probesize", "10M",
-      "-analyzeduration", "10M",
-      "-i", "pipe:0",
-      "-c", "copy",
-      "-f", "mp4",
-      "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-      "-y",
-      "pipe:1",
-    ]);
+    const stat = statSync(outPath);
+    const size = stat.size;
 
     res.setHeader("Content-Type", "video/mp4");
+    res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Expose-Headers", "Content-Type");
+    res.setHeader("Cache-Control", "no-store");
 
-    const nodeStream = Readable.fromWeb(upstream.body as any);
-    nodeStream.pipe(proc.stdin);
-
-    nodeStream.on("error", () => { try { proc.stdin.end(); } catch {} });
-    proc.stdin.on("error", () => {});
-
-    proc.stdout.pipe(res);
-
-    proc.stderr.on("data", () => {});
-
-    proc.on("error", (err) => {
-      if (!res.headersSent) {
-        res.status(502).json({ error: err.message });
+    const range = req.headers.range;
+    if (range) {
+      const m = range.match(/bytes=(\d+)-(\d*)/);
+      if (m) {
+        const start = parseInt(m[1]);
+        const end = m[2] ? parseInt(m[2]) : size - 1;
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+        res.setHeader("Content-Length", end - start + 1);
+        createReadStream(outPath, { start, end }).pipe(res);
+        return;
       }
-    });
-
-    proc.on("close", (code) => {
-      if (code !== 0 && !res.headersSent) {
-        res.status(502).json({ error: `ffmpeg exit ${code}` });
-      }
-    });
-
-    req.on("close", () => {
-      nodeStream.destroy();
-      proc.kill("SIGKILL");
-    });
-  } catch (err: any) {
-    if (!res.headersSent) {
-      res.status(502).json({ error: err.message });
     }
+
+    res.setHeader("Content-Length", size);
+    createReadStream(outPath).pipe(res);
+  } catch (err: any) {
+    try { unlinkSync(outPath); } catch {}
+    if (!res.headersSent) res.status(502).json({ error: err.message });
   }
 }
