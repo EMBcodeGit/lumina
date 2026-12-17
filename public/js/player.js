@@ -12,12 +12,102 @@ export function createPlayer(container) {
   const subDelayDisplay = container.querySelector(".sub-delay-display");
 
   let hls = null;
+  let mseAbort = null; // AbortController for MSE streaming
   let skipSegments = [];
   let subtitleDelayMs = 0;
   let currentMetaId = null;
   let currentVideoId = null;
   let progressTimer = null;
   let destroyed = false;
+
+  // --- MSE playback for fMP4 (iOS/Safari remux path) ---
+  function detectCodecFromFMP4(data) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let videoCodec = null, audioCodec = null;
+    function scan(start, end) {
+      let off = start;
+      while (off + 8 <= end) {
+        let size = view.getUint32(off);
+        if (size < 8 || off + size > end) break;
+        const t = String.fromCharCode(data[off+4], data[off+5], data[off+6], data[off+7]);
+        if (t === "stsd") {
+          const e = off + 16; // skip box hdr(8) + fullbox(4) + count(4)
+          if (e + 8 <= off + size) {
+            const et = String.fromCharCode(data[e+4], data[e+5], data[e+6], data[e+7]);
+            if (et === "avc1" || et === "avc3") videoCodec = "avc1.640028";
+            else if (et === "hev1" || et === "hvc1") videoCodec = "hev1.1.6.L153.B0";
+            else if (et === "av01") videoCodec = "av01.0.08M.10";
+            else if (et === "mp4a") audioCodec = "mp4a.40.2";
+            else if (et === "Opus") audioCodec = "opus";
+            else if (et === "ac-3") audioCodec = "ac-3";
+            else if (et === "ec-3") audioCodec = "ec-3";
+          }
+        }
+        if (["moov","trak","mdia","minf","stbl"].includes(t)) scan(off + 8, off + size);
+        off += size;
+      }
+    }
+    scan(0, data.length);
+    if (!videoCodec && !audioCodec) return null;
+    return "video/mp4; codecs=\"" + [videoCodec, audioCodec].filter(Boolean).join(",") + "\"";
+  }
+
+  async function playWithMSE(url) {
+    const ac = new AbortController();
+    mseAbort = ac;
+    const ms = new MediaSource();
+    video.src = URL.createObjectURL(ms);
+    await new Promise((ok, no) => {
+      ms.addEventListener("sourceopen", ok, { once: true });
+      setTimeout(() => no(new Error("timeout")), 10000);
+    });
+    const resp = await fetch(url, { signal: ac.signal });
+    if (!resp.ok) throw new Error("remux " + resp.status);
+    const reader = resp.body.getReader();
+    let buf = new Uint8Array(0);
+    let sb = null;
+    const wait = () => new Promise(r => {
+      if (!sb.updating) return r();
+      sb.addEventListener("updateend", r, { once: true });
+    });
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done || ac.signal.aborted) break;
+        if (!sb) {
+          const merged = new Uint8Array(buf.length + value.length);
+          merged.set(buf); merged.set(value, buf.length);
+          buf = merged;
+          const mime = detectCodecFromFMP4(buf);
+          if (mime && MediaSource.isTypeSupported(mime)) {
+            sb = ms.addSourceBuffer(mime);
+            sb.mode = "segments";
+            await wait(); sb.appendBuffer(buf); await wait();
+            buf = null;
+            video.play().catch(() => {});
+          } else if (mime) {
+            throw new Error("unsupported: " + mime);
+          } else if (buf.length > 64000) {
+            throw new Error("no codec found");
+          }
+        } else {
+          await wait();
+          try { sb.appendBuffer(value); await wait(); }
+          catch (e) {
+            if (e.name === "QuotaExceededError" && sb.buffered.length && video.currentTime > 30) {
+              sb.remove(0, video.currentTime - 15); await wait();
+              sb.appendBuffer(value); await wait();
+            } else throw e;
+          }
+        }
+      }
+      if (sb && ms.readyState === "open") { await wait(); ms.endOfStream(); }
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      reader.cancel().catch(() => {});
+      throw e;
+    }
+  }
 
   function fmt(s) {
     const m = Math.floor(s / 60);
@@ -242,6 +332,7 @@ export function createPlayer(container) {
         ? `${window.location.origin}/api/proxy?url=${encodeURIComponent(streamUrl)}`
         : streamUrl;
 
+      let usedMSE = false;
       async function tryPlay(url) {
         if (url.includes(".m3u8") && window.Hls?.isSupported()) {
           hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
@@ -254,6 +345,9 @@ export function createPlayer(container) {
               else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
             }
           });
+        } else if (url.includes("/api/remux") && window.MediaSource) {
+          usedMSE = true;
+          await playWithMSE(url);
         } else {
           video.src = url;
           video.play().catch(() => {});
@@ -293,28 +387,41 @@ export function createPlayer(container) {
 
       video.crossOrigin = "anonymous";
 
-      await tryPlay(playUrl);
-
-      // Wait for data — remux needs longer (server-side conversion)
-      const timeout = playUrl.includes("/api/remux") ? 45000 : 15000;
-      await new Promise((r) => {
-        const check = () => {
-          if (video.readyState >= 2) return r(undefined);
-          setTimeout(check, 1000);
-        };
-        setTimeout(() => r(undefined), timeout);
-        check();
-      });
-
-      if (video.readyState < 2) {
+      try {
+        await tryPlay(playUrl);
+      } catch (err) {
         playerEl.dataset.state = "paused";
-        const errCode = video.error?.code;
-        if (errCode === 4) {
+        const msg = err?.message || "";
+        if (msg.includes("unsupported")) {
           showToast("This stream format isn't supported on your device — try a different stream", 5000);
         } else {
           showToast("Stream failed to load — try a different stream", 5000);
         }
         return;
+      }
+
+      if (!usedMSE) {
+        // Wait for data — only needed for non-MSE paths
+        const timeout = playUrl.includes("/api/remux") ? 45000 : 15000;
+        await new Promise((r) => {
+          const check = () => {
+            if (video.readyState >= 2) return r(undefined);
+            setTimeout(check, 1000);
+          };
+          setTimeout(() => r(undefined), timeout);
+          check();
+        });
+
+        if (video.readyState < 2) {
+          playerEl.dataset.state = "paused";
+          const errCode = video.error?.code;
+          if (errCode === 4) {
+            showToast("This stream format isn't supported on your device — try a different stream", 5000);
+          } else {
+            showToast("Stream failed to load — try a different stream", 5000);
+          }
+          return;
+        }
       }
 
       // Resume from saved progress
@@ -364,6 +471,7 @@ export function createPlayer(container) {
       }
       if (progressTimer) clearInterval(progressTimer);
       if (hls) { hls.destroy(); hls = null; }
+      if (mseAbort) { mseAbort.abort(); mseAbort = null; }
       video.pause();
       video.removeAttribute("src");
       video.load();
