@@ -50,8 +50,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const proc = spawn(ffmpegPath!, [
-        "-hide_banner", "-loglevel", "error",
-        "-f", "matroska", "-probesize", "10M", "-analyzeduration", "10M",
+        "-hide_banner", "-loglevel", "warning",
+        "-probesize", "10M", "-analyzeduration", "10M",
         "-i", "pipe:0",
         "-c", "copy",
         "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof",
@@ -62,14 +62,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       nodeStream.pipe(proc.stdin);
       nodeStream.on("error", () => { try { proc.stdin.end(); } catch {} });
       proc.stdin.on("error", () => {});
-      proc.stderr.on("data", () => {});
+
+      let stderrBuf = "";
+      proc.stderr.on("data", (d: Buffer) => { stderrBuf += d.toString().slice(0, 2000); });
 
       await new Promise<void>((resolve, reject) => {
         let clientClosed = false;
         proc.on("close", (code) => {
           if (clientClosed) return reject(new Error("client disconnected"));
           if (code === 0) resolve();
-          else reject(new Error(`ffmpeg exit ${code}`));
+          else reject(new Error(`ffmpeg exit ${code}: ${stderrBuf.slice(0, 500)}`));
         });
         proc.on("error", reject);
         req.on("close", () => {
@@ -100,6 +102,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         createReadStream(outPath, { start, end }).pipe(res);
         return;
       }
+    }
+
+    // Debug mode: return info instead of video
+    if (req.query.debug === "1") {
+      return res.json({ ok: true, size, file: outName });
     }
 
     res.setHeader("Content-Length", size);
