@@ -29,7 +29,10 @@ function wireSidebar() {
       sidebar.classList.remove("open");
     }
   });
-  document.getElementById("back-btn").addEventListener("click", () => history.back());
+  document.getElementById("back-btn").addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else location.hash = "#/";
+  });
 }
 
 function wireSearch() {

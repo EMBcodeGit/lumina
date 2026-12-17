@@ -57,6 +57,14 @@ export function createPlayer(container) {
   const playSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
   const pauseSvg = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
+  const volSvgOn = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+  const volSvgOff = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+  const volBtn = container.querySelector('[data-act="vol"]');
+
+  function updateVolIcon() {
+    if (volBtn) volBtn.innerHTML = video.muted ? volSvgOff : volSvgOn;
+  }
+
   const playerEl = container.querySelector(".player");
 
   video.addEventListener("play", () => {
@@ -111,6 +119,15 @@ export function createPlayer(container) {
         video.currentTime = video.currentTime + 10;
         showToast("+10s");
         break;
+      case "vol":
+        video.muted = !video.muted;
+        updateVolIcon();
+        break;
+      case "close":
+        document.body.classList.remove("immersive");
+        try { screen.orientation?.unlock?.(); } catch {}
+        history.back();
+        break;
       case "fullscreen":
         if (document.fullscreenElement) document.exitFullscreen();
         else container.querySelector(".player").requestFullscreen?.();
@@ -150,6 +167,11 @@ export function createPlayer(container) {
       case "f":
         if (document.fullscreenElement) document.exitFullscreen();
         else container.querySelector(".player").requestFullscreen?.();
+        break;
+      case "m":
+        video.muted = !video.muted;
+        updateVolIcon();
+        showToast(video.muted ? "Muted" : "Unmuted");
         break;
     }
   });
@@ -242,12 +264,15 @@ export function createPlayer(container) {
         ? `${window.location.origin}/api/proxy?url=${encodeURIComponent(streamUrl)}`
         : streamUrl;
 
-      async function tryPlay(url) {
+      async function tryPlayWithSound(url) {
         if (url.includes(".m3u8") && window.Hls?.isSupported()) {
           hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
           hls.loadSource(url);
           hls.attachMedia(video);
-          hls.on(window.Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+          hls.on(window.Hls.Events.MANIFEST_PARSED, async () => {
+            try { await video.play(); }
+            catch { video.muted = true; updateVolIcon(); await video.play().catch(() => {}); showToast("Tap unmute for audio", 3000); }
+          });
           hls.on(window.Hls.Events.ERROR, (_e, data) => {
             if (data.fatal) {
               if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
@@ -256,7 +281,8 @@ export function createPlayer(container) {
           });
         } else {
           video.src = url;
-          video.play().catch(() => {});
+          try { await video.play(); }
+          catch { video.muted = true; updateVolIcon(); await video.play().catch(() => {}); showToast("Tap unmute for audio", 3000); }
         }
       }
 
@@ -292,8 +318,11 @@ export function createPlayer(container) {
       }
 
       video.crossOrigin = "anonymous";
+      video.muted = false;
+      video.volume = 1;
+      updateVolIcon();
 
-      await tryPlay(playUrl);
+      await tryPlayWithSound(playUrl);
 
       // Wait for data — remux takes longer (server-side file conversion)
       const timeout = playUrl.includes("/api/remux") ? 60000 : 15000;

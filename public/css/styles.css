@@ -668,6 +668,28 @@ html, body {
 
 .player[data-state="playing"]:not(:hover) .player-overlay { opacity: 0; }
 
+.player-back-btn {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  background: rgba(0,0,0,0.4);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: none;
+  color: #fff;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  transition: background 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.player-back-btn:hover { background: rgba(0,0,0,0.6); }
+
 .controls {
   padding: 0 20px 16px;
   background: linear-gradient(transparent, rgba(0,0,0,0.9));
@@ -1435,6 +1457,7 @@ body.immersive .player {
   .card:hover { transform: none; }
   .card:active { transform: scale(0.96); }
   .player { border-radius: 0; }
+  .player-back-btn { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; }
   .controls { padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .controls-row { flex-wrap: wrap; gap: 4px; }
   .sub-controls { gap: 2px; }
