@@ -24,6 +24,10 @@
     "api/proxy.ts": {
       "maxDuration": 60
     },
+    "api/remux.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
     "api/stream/**": {
       "maxDuration": 30
     }

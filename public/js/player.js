@@ -273,8 +273,8 @@ export function createPlayer(container) {
               return;
             }
             const cdnUrl = resolvedData.url || streamUrl;
-            // Always proxy debrid streams — fixes CORS, MIME type, and content-disposition issues
-            playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;
+            // Remux through ffmpeg (MKV→MP4) so iOS Safari can play it
+            playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
           } catch {
             playUrl = proxyUrl;
           }
