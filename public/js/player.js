@@ -238,7 +238,7 @@ export function createPlayer(container) {
         track.label = s.lang || `Track ${i + 1}`;
         track.srclang = (s.lang || "en").substring(0, 2).toLowerCase();
         const subUrl = s.url.startsWith("http") && !s.url.startsWith(window.location.origin)
-          ? `${window.location.origin}/api/proxy?url=${encodeURIComponent(s.url)}`
+          ? `${window.location.origin}/api/sub-proxy?url=${encodeURIComponent(s.url)}`
           : s.url;
         track.src = subUrl;
         video.appendChild(track);
@@ -303,8 +303,12 @@ export function createPlayer(container) {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
             if (isSafari || isIOS) {
               // Safari/iOS can't play MKV — remux to MP4 server-side
-              playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
-              showToast("Converting stream for your device — this may take a moment...", 5000);
+              // Use compat mode (H.264 transcode) unless stream name suggests x264
+              const streamName = (opts.streamName || "").toLowerCase();
+              const isH264 = /x264|h\.?264|avc/i.test(streamName);
+              const compatParam = isH264 ? "" : "&compat=1";
+              playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}${compatParam}`;
+              showToast(isH264 ? "Converting stream..." : "Transcoding for your device — may take longer...", 5000);
             } else {
               // Chrome/Firefox can play MKV directly via proxy
               playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;

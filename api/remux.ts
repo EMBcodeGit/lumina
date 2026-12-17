@@ -6,12 +6,13 @@ import { createReadStream, statSync, unlinkSync, readdirSync, existsSync } from 
 import { createHash } from "crypto";
 import { join } from "path";
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 60, memory: 1024 };
 
 const TMP = "/tmp";
 
-function fileKey(url: string) {
-  return "remux-" + createHash("md5").update(url).digest("hex").slice(0, 12) + ".mp4";
+function fileKey(url: string, compat: boolean) {
+  const suffix = compat ? "-compat" : "";
+  return "remux-" + createHash("md5").update(url).digest("hex").slice(0, 12) + suffix + ".mp4";
 }
 
 function cleanup() {
@@ -38,7 +39,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   cleanup();
 
-  const outName = fileKey(url);
+  const compat = req.query.compat === "1";
+  const outName = fileKey(url, compat);
   const outPath = join(TMP, outName);
 
   let stderrBuf = "";
@@ -50,12 +52,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(502).json({ error: `upstream ${upstream.status}` });
       }
 
+      // compat mode: transcode to H.264 for Safari/iOS compatibility
+      const videoArgs = compat
+        ? ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-profile:v", "high", "-level", "4.1"]
+        : ["-c:v", "copy"];
+
       const proc = spawn(ffmpegPath!, [
         "-hide_banner", "-loglevel", "warning",
         "-probesize", "10M", "-analyzeduration", "10M",
         "-i", "pipe:0",
         "-map", "0:v:0", "-map", "0:a:0?",
-        "-c:v", "copy",
+        ...videoArgs,
         "-c:a", "aac", "-b:a", "192k",
         "-movflags", "+faststart",
         "-f", "mp4",

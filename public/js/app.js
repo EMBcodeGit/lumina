@@ -1,9 +1,9 @@
-import * as api from "./api.js?v=7";
-import { createPlayer } from "./player.js?v=7";
+import * as api from "./api.js?v=8";
+import { createPlayer } from "./player.js?v=8";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js?v=7";
+} from "./ui.js?v=8";
 
 let player = null;
 let appSettings = {};
@@ -289,6 +289,7 @@ async function showDetail(type, id) {
         imdbId: id.startsWith("tt") ? id : undefined,
         season: parts[1],
         episode: parts[2],
+        streamName: stream.name || stream.title || "",
       });
     }
 

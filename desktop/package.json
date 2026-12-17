@@ -1,0 +1,38 @@
+{
+  "name": "lumina",
+  "version": "1.0.0",
+  "description": "Lumina — Personal streaming app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux"
+  },
+  "build": {
+    "appId": "com.lumina.app",
+    "productName": "Lumina",
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "icon.png",
+      "target": ["dmg"]
+    },
+    "win": {
+      "icon": "icon.png",
+      "target": ["nsis"]
+    },
+    "linux": {
+      "icon": "icon.png",
+      "target": ["AppImage"]
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}
