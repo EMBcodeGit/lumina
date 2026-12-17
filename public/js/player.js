@@ -108,7 +108,7 @@ export function createPlayer(container) {
         showToast("-10s");
         break;
       case "fwd":
-        video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+        video.currentTime = video.currentTime + 10;
         showToast("+10s");
         break;
       case "fullscreen":
@@ -144,7 +144,7 @@ export function createPlayer(container) {
         showToast("-10s");
         break;
       case "ArrowRight":
-        video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
+        video.currentTime = video.currentTime + 10;
         showToast("+10s");
         break;
       case "f":
