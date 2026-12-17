@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { requireAuth } from "../../_auth";
 import * as db from "../../_db";
 import { fetchStreams, addonSupportsResource } from "../../_addon-client";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!requireAuth(req, res)) return;
   const type = req.query.type as string;
   const videoId = req.query.videoId as string;
 

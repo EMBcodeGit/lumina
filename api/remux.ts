@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { requireAuth } from "./_auth";
 import { spawn } from "child_process";
 import ffmpegPath from "ffmpeg-static";
 import { Readable } from "stream";
@@ -29,6 +30,7 @@ function cleanup() {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!requireAuth(req, res)) return;
   const url = req.query.url as string;
   if (!url || typeof url !== "string") {
     return res.status(400).json({ error: "url query parameter required" });

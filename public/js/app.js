@@ -1,14 +1,17 @@
-import * as api from "./api.js?v=10";
-import { createPlayer } from "./player.js?v=10";
+import * as api from "./api.js?v=11";
+import { createPlayer } from "./player.js?v=11";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js?v=10";
+} from "./ui.js?v=11";
 
 let player = null;
 let appSettings = {};
 
 async function init() {
+  const authOk = await checkAuth();
+  if (!authOk) return;
+
   try {
     appSettings = await api.settings.getAll();
     applyTheme(appSettings["ui.theme"]);
@@ -18,6 +21,49 @@ async function init() {
   wireSearch();
   window.addEventListener("hashchange", route);
   route();
+}
+
+async function checkAuth() {
+  try {
+    const { authenticated } = await api.auth.check();
+    if (authenticated) return true;
+  } catch {}
+  showLogin();
+  return false;
+}
+
+function showLogin() {
+  document.getElementById("sidebar").style.display = "none";
+  document.querySelector(".top-bar").style.display = "none";
+  document.querySelector(".bottom-nav").style.display = "none";
+  const main = document.getElementById("main-content");
+  main.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
+      <div style="background:rgba(18,18,26,0.85);backdrop-filter:saturate(180%) blur(40px);-webkit-backdrop-filter:saturate(180%) blur(40px);border-radius:24px;padding:40px 32px;max-width:360px;width:100%;text-align:center;border:1px solid rgba(255,255,255,0.06);">
+        <img src="/icon-512.png" alt="Lumina" style="width:80px;height:80px;border-radius:20px;margin-bottom:20px;">
+        <h1 style="font-size:28px;font-weight:700;margin-bottom:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Lumina</h1>
+        <p style="color:rgba(255,255,255,0.5);font-size:14px;margin-bottom:28px;">Enter your password to continue</p>
+        <form id="login-form" style="display:flex;flex-direction:column;gap:14px;">
+          <input id="login-pw" type="password" placeholder="Password" autocomplete="current-password"
+            style="padding:14px 18px;border-radius:14px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:#fff;font-size:16px;outline:none;transition:border-color 0.2s;"
+            onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='rgba(255,255,255,0.08)'">
+          <button type="submit" style="padding:14px;border-radius:14px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:16px;font-weight:600;cursor:pointer;">Sign In</button>
+          <p id="login-err" style="color:#ef4444;font-size:13px;display:none;margin:0;"></p>
+        </form>
+      </div>
+    </div>`;
+  document.getElementById("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = document.getElementById("login-pw").value;
+    const errEl = document.getElementById("login-err");
+    try {
+      await api.auth.login(pw);
+      location.reload();
+    } catch (err) {
+      errEl.textContent = "Wrong password";
+      errEl.style.display = "block";
+    }
+  });
 }
 
 function wireSidebar() {

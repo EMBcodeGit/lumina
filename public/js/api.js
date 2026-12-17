@@ -74,6 +74,13 @@ export const library = {
   bulkImport: (data) => request("/library/import", { method: "POST", body: JSON.stringify(data) }),
 };
 
+// Auth
+export const auth = {
+  check: () => request("/auth"),
+  login: (password) => request("/auth", { method: "POST", body: JSON.stringify({ password }) }),
+  logout: () => request("/auth?action=logout", { method: "POST" }),
+};
+
 // Settings
 export const settings = {
   getAll: () => request("/settings"),

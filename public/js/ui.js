@@ -674,6 +674,7 @@ export function renderSettings(currentSettings, onSave) {
     </div>
 
     <button class="btn btn-primary" id="save-settings" style="margin-top:16px">Save Settings</button>
+    <button class="btn" id="logout-btn" style="margin-top:12px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.2);padding:12px;border-radius:14px;width:100%;font-size:0.95rem;cursor:pointer;">Sign Out</button>
   `;
 
   // Theme picker
@@ -704,6 +705,13 @@ export function renderSettings(currentSettings, onSave) {
   });
 
   document.getElementById("btn-import-stremio").addEventListener("click", importFromStremio);
+
+  document.getElementById("logout-btn").addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth?action=logout", { method: "POST" });
+    } catch {}
+    location.reload();
+  });
 }
 
 export function applyTheme(theme) {

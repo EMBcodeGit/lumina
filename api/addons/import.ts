@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { requireAuth } from "../_auth";
 import * as db from "../_db";
 import { fetchManifest } from "../_addon-client";
 
