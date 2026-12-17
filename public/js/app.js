@@ -47,10 +47,16 @@ function setActiveNav(page) {
   document.querySelectorAll(".nav-item").forEach((el) => {
     el.classList.toggle("active", el.dataset.page === page);
   });
+  document.querySelectorAll(".bnav-item").forEach((el) => {
+    el.classList.toggle("active", el.dataset.page === page);
+  });
 }
 
 async function route() {
   if (player) { player.destroy(); player = null; }
+  // Exit immersive mode
+  document.body.classList.remove("immersive");
+  try { screen.orientation?.unlock?.(); } catch {}
 
   const hash = location.hash.replace(/^#\/?/, "");
   const [page = "", ...rest] = hash.split("/");
@@ -105,6 +111,7 @@ async function showHome() {
     const seriesCatalogs = catalogs.filter((c) => c.catalog.type === "series");
 
     let heroShown = false;
+    const heroCandidates = [];
     const shown = new Set();
 
     const addRow = async (cat, label) => {
@@ -115,8 +122,13 @@ async function showHome() {
         const { metas } = await api.catalog.get(cat.catalog.type, cat.catalog.id);
         if (!metas.length) return;
 
-        if (!heroShown && metas[0]?.poster) {
-          viewEl.appendChild(renderHero(metas[0]));
+        // Collect hero candidates from first few items with posters
+        for (const m of metas.slice(0, 5)) {
+          if (m.poster && heroCandidates.length < 10) heroCandidates.push(m);
+        }
+
+        if (!heroShown && heroCandidates.length) {
+          viewEl.appendChild(renderHero(heroCandidates));
           heroShown = true;
         }
 
@@ -154,14 +166,18 @@ async function showTypeCatalog(type) {
     viewEl.innerHTML = "";
 
     let heroShown = false;
+    const heroCandidates = [];
 
     for (const cat of typeCatalogs.slice(0, 6)) {
       try {
         const { metas } = await api.catalog.get(type, cat.catalog.id);
         if (!metas.length) continue;
 
-        if (!heroShown && metas[0]?.poster) {
-          viewEl.appendChild(renderHero(metas[0]));
+        for (const m of metas.slice(0, 5)) {
+          if (m.poster && heroCandidates.length < 10) heroCandidates.push(m);
+        }
+        if (!heroShown && heroCandidates.length) {
+          viewEl.appendChild(renderHero(heroCandidates));
           heroShown = true;
         }
 
@@ -213,6 +229,11 @@ function openPlayer(streamUrl, opts) {
   view.innerHTML = "";
   view.appendChild(section);
   window.scrollTo({ top: 0, behavior: "instant" });
+
+  // Enter immersive mode (hides nav, topbar, bottom bar)
+  document.body.classList.add("immersive");
+  // Try to lock landscape on mobile
+  try { screen.orientation?.lock?.("landscape").catch(() => {}); } catch {}
 
   if (player) player.destroy();
   player = createPlayer(section);
@@ -279,6 +300,9 @@ async function showDetail(type, id) {
             streamList.querySelectorAll(".stream-item").forEach((el) => el.classList.remove("active"));
             playStream(stream, ep.id);
           });
+          // Scroll to stream panel so user sees the files
+          const panel = container.querySelector("#stream-panel");
+          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
         } catch {}
       },
     });

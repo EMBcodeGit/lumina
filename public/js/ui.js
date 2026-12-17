@@ -31,6 +31,22 @@ export function renderRow(metas, { heading = "", addonName = "", showArrows = tr
     scroll.appendChild(a);
   }
 
+  // Prevent accidental taps while scrolling on mobile
+  let touchStartX = 0, touchStartY = 0, isSwiping = false;
+  scroll.addEventListener("touchstart", (e) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    isSwiping = false;
+  }, { passive: true });
+  scroll.addEventListener("touchmove", (e) => {
+    const dx = Math.abs(e.touches[0].clientX - touchStartX);
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dx > 8 || dy > 8) isSwiping = true;
+  }, { passive: true });
+  scroll.addEventListener("click", (e) => {
+    if (isSwiping) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
   row.appendChild(scroll);
 
   if (showArrows && metas.length > 6) {
@@ -73,20 +89,69 @@ export function renderGrid(metas, { heading = "" } = {}) {
   view.innerHTML = html;
 }
 
-export function renderHero(meta) {
+export function renderHero(metaOrArray) {
+  const metas = Array.isArray(metaOrArray) ? metaOrArray : [metaOrArray];
+  const shuffled = metas.sort(() => Math.random() - 0.5).slice(0, 6);
+
   const hero = document.createElement("div");
   hero.className = "hero";
-  const bg = meta.background || meta.poster || "";
-  hero.innerHTML = `
-    <div class="hero-bg" style="background-image: url('${esc(bg)}')"></div>
-    <div class="hero-gradient"></div>
-    <div class="hero-content">
-      <h1 class="hero-title">${esc(meta.name)}</h1>
-      <p class="hero-desc">${esc(meta.description || "")}</p>
-      <div class="hero-actions">
-        <a class="hero-btn hero-btn-play" href="#/detail/${meta.type}/${meta.id}"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg> Details</a>
-      </div>
-    </div>`;
+
+  function renderSlide(meta) {
+    const bg = meta.background || meta.poster || "";
+    return `
+      <div class="hero-bg" style="background-image: url('${esc(bg)}')"></div>
+      <div class="hero-gradient"></div>
+      <div class="hero-content">
+        <h1 class="hero-title">${esc(meta.name)}</h1>
+        <p class="hero-desc">${esc(meta.description || "")}</p>
+        <div class="hero-actions">
+          <a class="hero-btn hero-btn-play" href="#/detail/${meta.type}/${meta.id}"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg> Details</a>
+        </div>
+      </div>`;
+  }
+
+  hero.innerHTML = renderSlide(shuffled[0]);
+
+  if (shuffled.length > 1) {
+    // Dots indicator
+    const dots = document.createElement("div");
+    dots.className = "hero-dots";
+    shuffled.forEach((_, i) => {
+      const dot = document.createElement("span");
+      dot.className = "hero-dot" + (i === 0 ? " active" : "");
+      dot.addEventListener("click", () => goTo(i));
+      dots.appendChild(dot);
+    });
+    hero.appendChild(dots);
+
+    let idx = 0;
+    let timer = null;
+
+    function goTo(n) {
+      idx = n;
+      hero.style.opacity = "0";
+      setTimeout(() => {
+        const bg = hero.querySelector(".hero-bg");
+        const title = hero.querySelector(".hero-title");
+        const desc = hero.querySelector(".hero-desc");
+        const btn = hero.querySelector(".hero-btn-play");
+        const m = shuffled[idx];
+        bg.style.backgroundImage = `url('${m.background || m.poster || ""}')`;
+        title.textContent = m.name;
+        desc.textContent = m.description || "";
+        btn.href = `#/detail/${m.type}/${m.id}`;
+        dots.querySelectorAll(".hero-dot").forEach((d, i) => d.classList.toggle("active", i === idx));
+        hero.style.opacity = "1";
+      }, 300);
+      clearInterval(timer);
+      timer = setInterval(next, 8000);
+    }
+
+    function next() { goTo((idx + 1) % shuffled.length); }
+    timer = setInterval(next, 8000);
+  }
+
+  hero.style.transition = "opacity 0.3s ease";
   return hero;
 }
 
