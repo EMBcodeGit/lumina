@@ -29,6 +29,7 @@ function wireSidebar() {
       sidebar.classList.remove("open");
     }
   });
+  document.getElementById("back-btn").addEventListener("click", () => history.back());
 }
 
 function wireSearch() {
@@ -54,7 +55,6 @@ function setActiveNav(page) {
 
 async function route() {
   if (player) { player.destroy(); player = null; }
-  // Exit immersive mode
   document.body.classList.remove("immersive");
   try { screen.orientation?.unlock?.(); } catch {}
 
@@ -63,6 +63,10 @@ async function route() {
   const params = rest.map(decodeURIComponent);
 
   document.getElementById("sidebar").classList.remove("open");
+
+  const backBtn = document.getElementById("back-btn");
+  const isSubPage = page === "detail" || page === "search";
+  backBtn.style.display = isSubPage ? "flex" : "none";
 
   switch (page) {
     case "":

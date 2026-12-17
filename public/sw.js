@@ -1,4 +1,4 @@
-const CACHE = "lumina-v17";
+const CACHE = "lumina-v18";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

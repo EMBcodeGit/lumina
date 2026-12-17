@@ -54,9 +54,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         "-hide_banner", "-loglevel", "warning",
         "-probesize", "10M", "-analyzeduration", "10M",
         "-i", "pipe:0",
-        "-map", "0:v:0", "-map", "0:a:0",
+        "-map", "0:v:0", "-map", "0:a:0?",
         "-c:v", "copy",
         "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart",
         "-f", "mp4",
         "-y", outPath,
       ]);
