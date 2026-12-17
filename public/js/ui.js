@@ -129,7 +129,7 @@ export function renderHero(metaOrArray) {
 
     function goTo(n) {
       idx = n;
-      hero.style.opacity = "0";
+      hero.style.opacity = "0.3";
       setTimeout(() => {
         const bg = hero.querySelector(".hero-bg");
         const title = hero.querySelector(".hero-title");
@@ -142,7 +142,7 @@ export function renderHero(metaOrArray) {
         btn.href = `#/detail/${m.type}/${m.id}`;
         dots.querySelectorAll(".hero-dot").forEach((d, i) => d.classList.toggle("active", i === idx));
         hero.style.opacity = "1";
-      }, 300);
+      }, 400);
       clearInterval(timer);
       timer = setInterval(next, 8000);
     }
@@ -151,7 +151,7 @@ export function renderHero(metaOrArray) {
     timer = setInterval(next, 8000);
   }
 
-  hero.style.transition = "opacity 0.3s ease";
+  hero.style.transition = "opacity 0.4s ease";
   return hero;
 }
 

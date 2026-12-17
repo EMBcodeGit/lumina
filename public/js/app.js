@@ -1,9 +1,9 @@
-import * as api from "./api.js?v=6";
-import { createPlayer } from "./player.js?v=6";
+import * as api from "./api.js?v=7";
+import { createPlayer } from "./player.js?v=7";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js?v=6";
+} from "./ui.js?v=7";
 
 let player = null;
 let appSettings = {};
@@ -292,17 +292,49 @@ async function showDetail(type, id) {
       onStreamSelect: (stream) => playStream(stream, currentVideoId),
       onEpisodeSelect: async (ep) => {
         currentVideoId = ep.id;
+        const isMobile = window.innerWidth <= 768;
         try {
           const { streams: s } = await api.streams.get(type, ep.id);
-          const streamList = container.querySelector("#stream-list");
-          renderStreamList(streamList, s, (stream) => {
-            if (!stream?.url) return;
-            streamList.querySelectorAll(".stream-item").forEach((el) => el.classList.remove("active"));
-            playStream(stream, ep.id);
-          });
-          // Scroll to stream panel so user sees the files
-          const panel = container.querySelector("#stream-panel");
-          if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+
+          if (isMobile) {
+            // Show full-screen stream selection overlay on mobile
+            const overlay = document.createElement("div");
+            overlay.className = "stream-overlay";
+            const epName = ep.name || ep.title || `Episode ${ep.episode || ""}`;
+            overlay.innerHTML = `
+              <div class="stream-overlay-header">
+                <button class="stream-overlay-back" aria-label="Back">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <div class="stream-overlay-title">${esc(epName)}</div>
+              </div>
+              <div class="stream-overlay-list" id="stream-overlay-list"></div>`;
+            document.body.appendChild(overlay);
+            requestAnimationFrame(() => overlay.classList.add("open"));
+
+            overlay.querySelector(".stream-overlay-back").addEventListener("click", () => {
+              overlay.classList.remove("open");
+              setTimeout(() => overlay.remove(), 300);
+            });
+
+            const listEl = overlay.querySelector("#stream-overlay-list");
+            renderStreamList(listEl, s, (stream) => {
+              if (!stream?.url) return;
+              overlay.classList.remove("open");
+              setTimeout(() => overlay.remove(), 300);
+              playStream(stream, ep.id);
+            });
+          } else {
+            // Desktop: update stream list in sidebar
+            const streamList = container.querySelector("#stream-list");
+            renderStreamList(streamList, s, (stream) => {
+              if (!stream?.url) return;
+              streamList.querySelectorAll(".stream-item").forEach((el) => el.classList.remove("active"));
+              playStream(stream, ep.id);
+            });
+            const panel = container.querySelector("#stream-panel");
+            if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
         } catch {}
       },
     });
