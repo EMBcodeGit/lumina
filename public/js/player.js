@@ -273,8 +273,15 @@ export function createPlayer(container) {
               return;
             }
             const cdnUrl = resolvedData.url || streamUrl;
-            // Remux through ffmpeg (MKV→MP4) so iOS Safari can play it
-            playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
+            const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            if (isSafari || isIOS) {
+              // Safari/iOS can't play MKV — remux to MP4 server-side
+              playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
+            } else {
+              // Chrome/Firefox can play MKV directly via proxy
+              playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;
+            }
           } catch {
             playUrl = proxyUrl;
           }
