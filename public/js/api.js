@@ -71,6 +71,7 @@ export const library = {
   getProgress: (videoId) => request(`/library/progress/${encodeURIComponent(videoId)}`),
   getMetaProgress: (metaId) => request(`/library/progress/meta/${encodeURIComponent(metaId)}`),
   saveProgress: (data) => request("/library/progress", { method: "POST", body: JSON.stringify(data) }),
+  bulkImport: (data) => request("/library/import", { method: "POST", body: JSON.stringify(data) }),
 };
 
 // Settings

@@ -483,6 +483,78 @@ function showImportModal(onImport) {
   });
 }
 
+async function importFromStremio() {
+  const status = document.getElementById("import-status");
+  const btn = document.getElementById("btn-import-stremio");
+  status.style.display = "block";
+  status.textContent = "Connecting to Stremio...";
+  btn.disabled = true;
+
+  try {
+    // Stremio exposes a local API when running
+    const resp = await fetch("http://127.0.0.1:11470/api/datastoreGet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ collection: "libraryItem", ids: [], all: true }),
+    });
+
+    if (!resp.ok) throw new Error("Stremio returned " + resp.status);
+    const raw = await resp.json();
+    const stremioItems = Array.isArray(raw) ? raw : (raw.result || []);
+
+    if (!stremioItems.length) {
+      status.textContent = "No library items found in Stremio.";
+      btn.disabled = false;
+      return;
+    }
+
+    status.textContent = `Found ${stremioItems.length} items. Importing...`;
+
+    const items = [];
+    const progress = [];
+
+    for (const si of stremioItems) {
+      const id = si._id || si.id;
+      if (!id || !si.name) continue;
+
+      items.push({
+        id,
+        type: si.type || "movie",
+        name: si.name,
+        poster: si.poster || null,
+        lastWatched: si.state?.lastWatched ? new Date(si.state.lastWatched).toISOString() : null,
+        state: si.state || null,
+      });
+
+      // Import watch progress per video
+      if (si.state?.video_id && si.state?.timeOffset) {
+        progress.push({
+          videoId: si.state.video_id,
+          metaId: id,
+          timeOffset: si.state.timeOffset || 0,
+          duration: si.state.duration || 0,
+        });
+      }
+    }
+
+    const result = await (await fetch("/api/library/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items, progress }),
+    })).json();
+
+    status.textContent = `Imported ${result.imported} items` +
+      (result.progressImported ? ` and ${result.progressImported} watch positions` : "") + ".";
+  } catch (err) {
+    if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
+      status.textContent = "Could not connect to Stremio. Make sure Stremio is open on this computer.";
+    } else {
+      status.textContent = "Import failed: " + err.message;
+    }
+  }
+  btn.disabled = false;
+}
+
 export function renderSettings(currentSettings, onSave) {
   const currentTheme = currentSettings["ui.theme"] || "default";
 
@@ -589,6 +661,18 @@ export function renderSettings(currentSettings, onSave) {
       </div>
     </div>
 
+    <div class="settings-group">
+      <h3>Import</h3>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Import from Stremio</div>
+          <div class="setting-desc">Import your watch history and library. Stremio must be running on this computer.</div>
+        </div>
+        <button class="btn btn-glass" id="btn-import-stremio">Import</button>
+      </div>
+      <div id="import-status" style="display:none; padding:8px 0; font-size:0.85rem; color:rgba(255,255,255,0.6)"></div>
+    </div>
+
     <button class="btn btn-primary" id="save-settings" style="margin-top:16px">Save Settings</button>
   `;
 
@@ -618,6 +702,8 @@ export function renderSettings(currentSettings, onSave) {
   document.getElementById("set-auto-skip").addEventListener("click", (e) => {
     e.target.classList.toggle("on");
   });
+
+  document.getElementById("btn-import-stremio").addEventListener("click", importFromStremio);
 }
 
 export function applyTheme(theme) {

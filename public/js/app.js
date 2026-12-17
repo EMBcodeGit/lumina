@@ -1,9 +1,9 @@
-import * as api from "./api.js?v=9";
-import { createPlayer } from "./player.js?v=9";
+import * as api from "./api.js?v=10";
+import { createPlayer } from "./player.js?v=10";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js?v=9";
+} from "./ui.js?v=10";
 
 let player = null;
 let appSettings = {};
