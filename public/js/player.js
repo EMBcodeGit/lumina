@@ -278,6 +278,7 @@ export function createPlayer(container) {
             if (isSafari || isIOS) {
               // Safari/iOS can't play MKV — remux to MP4 server-side
               playUrl = `${window.location.origin}/api/remux?url=${encodeURIComponent(cdnUrl)}`;
+              showToast("Converting stream for your device...", 3000);
             } else {
               // Chrome/Firefox can play MKV directly via proxy
               playUrl = `${window.location.origin}/api/proxy?url=${encodeURIComponent(cdnUrl)}`;
@@ -294,13 +295,14 @@ export function createPlayer(container) {
 
       await tryPlay(playUrl);
 
-      // If no data after 15s, show error
+      // Wait for data — remux needs longer (server-side conversion)
+      const timeout = playUrl.includes("/api/remux") ? 45000 : 15000;
       await new Promise((r) => {
         const check = () => {
           if (video.readyState >= 2) return r(undefined);
           setTimeout(check, 1000);
         };
-        setTimeout(() => r(undefined), 15000);
+        setTimeout(() => r(undefined), timeout);
         check();
       });
 
