@@ -43,7 +43,7 @@ function showLogin() {
   main.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
       <div style="background:rgba(18,18,26,0.85);backdrop-filter:saturate(180%) blur(40px);-webkit-backdrop-filter:saturate(180%) blur(40px);border-radius:24px;padding:40px 32px;max-width:360px;width:100%;text-align:center;border:1px solid rgba(255,255,255,0.06);">
-        <img src="/icon-512.png" alt="Lumina" style="width:80px;height:80px;border-radius:20px;margin-bottom:20px;">
+        <img src="/img/logo.png" alt="Lumina" style="width:80px;height:80px;border-radius:20px;margin-bottom:20px;">
         <h1 style="font-size:28px;font-weight:700;margin-bottom:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Lumina</h1>
         <p style="color:rgba(255,255,255,0.5);font-size:14px;margin-bottom:28px;">Enter your password to continue</p>
         <form id="login-form" style="display:flex;flex-direction:column;gap:14px;">
