@@ -33,9 +33,12 @@ async function checkAuth() {
 }
 
 function showLogin() {
-  document.getElementById("sidebar").style.display = "none";
-  document.querySelector(".top-bar").style.display = "none";
-  document.querySelector(".bottom-nav").style.display = "none";
+  const sidebar = document.getElementById("sidebar");
+  const topbar = document.querySelector(".topbar");
+  const bottomNav = document.getElementById("bottom-nav");
+  if (sidebar) sidebar.style.display = "none";
+  if (topbar) topbar.style.display = "none";
+  if (bottomNav) bottomNav.style.display = "none";
   const main = document.getElementById("main-content");
   main.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
