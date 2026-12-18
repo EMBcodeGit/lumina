@@ -81,6 +81,14 @@ export const auth = {
   logout: () => request("/auth?action=logout", { method: "POST" }),
 };
 
+// TMDB
+export const tmdb = {
+  catalog: (id, page = 1) => request(`/tmdb/catalog?id=${encodeURIComponent(id)}&page=${page}`),
+  available: () => request("/tmdb/catalog?id=available"),
+  resolve: (tmdbId, type) => request(`/tmdb/resolve?tmdbId=${tmdbId}&type=${encodeURIComponent(type)}`),
+  search: (q) => request(`/tmdb/catalog?id=search&q=${encodeURIComponent(q)}`),
+};
+
 // Settings
 export const settings = {
   getAll: () => request("/settings"),

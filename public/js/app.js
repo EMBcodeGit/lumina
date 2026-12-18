@@ -1,9 +1,9 @@
-import * as api from "./api.js?v=11";
-import { createPlayer } from "./player.js?v=11";
+import * as api from "./api.js?v=12";
+import { createPlayer } from "./player.js?v=12";
 import {
   renderRow, renderGrid, renderHero, renderSkeleton, renderMessage, renderDetail,
   renderStreamList, renderAddons, renderSettings, renderLibrary, applyTheme,
-} from "./ui.js?v=11";
+} from "./ui.js?v=12";
 
 let player = null;
 let appSettings = {};
@@ -154,55 +154,56 @@ async function route() {
 async function showHome() {
   renderSkeleton();
   try {
-    const catalogs = await api.catalog.available();
-    if (!catalogs.length) {
-      renderMessage("No add-ons installed. Go to Add-ons to get started!");
-      return;
-    }
-
     const viewEl = document.getElementById("view");
     viewEl.innerHTML = "";
-
-    const movieCatalogs = catalogs.filter((c) => c.catalog.type === "movie");
-    const seriesCatalogs = catalogs.filter((c) => c.catalog.type === "series");
-
-    let heroShown = false;
     const heroCandidates = [];
-    const shown = new Set();
+    let heroShown = false;
 
-    const addRow = async (cat, label) => {
-      const key = `${cat.catalog.type}:${cat.catalog.id}`;
-      if (shown.has(key)) return;
-      shown.add(key);
+    const addTmdbRow = async (catalogId, heading) => {
       try {
-        const { metas } = await api.catalog.get(cat.catalog.type, cat.catalog.id);
-        if (!metas.length) return;
-
-        // Collect hero candidates from first few items with posters
-        for (const m of metas.slice(0, 5)) {
-          if (m.poster && heroCandidates.length < 10) heroCandidates.push(m);
+        const { metas } = await api.tmdb.catalog(catalogId);
+        if (!metas || !metas.length) return;
+        for (const m of metas.slice(0, 6)) {
+          if ((m.background || m.poster) && heroCandidates.length < 10) heroCandidates.push(m);
         }
-
         if (!heroShown && heroCandidates.length) {
           viewEl.appendChild(renderHero(heroCandidates));
           heroShown = true;
         }
-
-        viewEl.appendChild(renderRow(metas.slice(0, 25), {
-          heading: label || cat.catalog.name || cat.catalog.id,
-          addonName: cat.addonName,
-        }));
+        viewEl.appendChild(renderRow(metas.slice(0, 25), { heading, addonName: "TMDB" }));
       } catch {}
     };
 
-    // Interleave movie and series catalogs: Popular Movies, Popular Series, etc.
-    const maxRows = Math.max(movieCatalogs.length, seriesCatalogs.length);
-    for (let i = 0; i < Math.min(maxRows, 4); i++) {
-      if (movieCatalogs[i]) await addRow(movieCatalogs[i]);
-      if (seriesCatalogs[i]) await addRow(seriesCatalogs[i]);
-    }
+    // TMDB catalogs first — fresh daily content
+    await addTmdbRow("trending-day", "Trending Today");
+    await addTmdbRow("popular-movies", "Popular Movies");
+    await addTmdbRow("popular-series", "Popular Series");
+    await addTmdbRow("now-playing", "In Theaters");
+    await addTmdbRow("airing-today", "Airing Today");
+    await addTmdbRow("top-rated-movies", "Top Rated Movies");
+    await addTmdbRow("upcoming", "Upcoming Movies");
 
-    if (!viewEl.children.length) renderMessage("No content available. Check your add-ons.");
+    // Then add-on catalogs
+    try {
+      const catalogs = await api.catalog.available();
+      const shown = new Set();
+      for (const cat of catalogs.slice(0, 4)) {
+        const key = `${cat.catalog.type}:${cat.catalog.id}`;
+        if (shown.has(key)) continue;
+        shown.add(key);
+        try {
+          const { metas } = await api.catalog.get(cat.catalog.type, cat.catalog.id);
+          if (metas?.length) {
+            viewEl.appendChild(renderRow(metas.slice(0, 25), {
+              heading: cat.catalog.name || cat.catalog.id,
+              addonName: cat.addonName,
+            }));
+          }
+        } catch {}
+      }
+    } catch {}
+
+    if (!viewEl.children.length) renderMessage("No content available. Check your add-ons or configure TMDB.");
   } catch (err) {
     renderMessage(`Error: ${err.message}`);
   }
@@ -211,37 +212,54 @@ async function showHome() {
 async function showTypeCatalog(type) {
   renderSkeleton();
   try {
-    const catalogs = await api.catalog.available();
-    const typeCatalogs = catalogs.filter((c) => c.catalog.type === type);
-    if (!typeCatalogs.length) {
-      renderMessage(`No ${type} catalogs. Install an add-on that provides ${type} content.`);
-      return;
-    }
-
     const viewEl = document.getElementById("view");
     viewEl.innerHTML = "";
-
-    let heroShown = false;
     const heroCandidates = [];
+    let heroShown = false;
 
-    for (const cat of typeCatalogs.slice(0, 6)) {
+    const addTmdbRow = async (catalogId, heading) => {
       try {
-        const { metas } = await api.catalog.get(type, cat.catalog.id);
-        if (!metas.length) continue;
-
-        for (const m of metas.slice(0, 5)) {
-          if (m.poster && heroCandidates.length < 10) heroCandidates.push(m);
+        const { metas } = await api.tmdb.catalog(catalogId);
+        if (!metas?.length) return;
+        for (const m of metas.slice(0, 6)) {
+          if ((m.background || m.poster) && heroCandidates.length < 10) heroCandidates.push(m);
         }
         if (!heroShown && heroCandidates.length) {
           viewEl.appendChild(renderHero(heroCandidates));
           heroShown = true;
         }
-
-        viewEl.appendChild(renderRow(metas.slice(0, 25), {
-          heading: cat.catalog.name || cat.catalog.id,
-        }));
+        viewEl.appendChild(renderRow(metas.slice(0, 25), { heading, addonName: "TMDB" }));
       } catch {}
+    };
+
+    // TMDB catalogs for this type
+    if (type === "movie") {
+      await addTmdbRow("popular-movies", "Popular Movies");
+      await addTmdbRow("now-playing", "In Theaters");
+      await addTmdbRow("top-rated-movies", "Top Rated");
+      await addTmdbRow("upcoming", "Upcoming");
+    } else {
+      await addTmdbRow("popular-series", "Popular Series");
+      await addTmdbRow("airing-today", "Airing Today");
+      await addTmdbRow("top-rated-series", "Top Rated");
     }
+
+    // Add-on catalogs
+    try {
+      const catalogs = await api.catalog.available();
+      const typeCatalogs = catalogs.filter((c) => c.catalog.type === type);
+      for (const cat of typeCatalogs.slice(0, 4)) {
+        try {
+          const { metas } = await api.catalog.get(type, cat.catalog.id);
+          if (metas?.length) {
+            viewEl.appendChild(renderRow(metas.slice(0, 25), {
+              heading: cat.catalog.name || cat.catalog.id,
+              addonName: cat.addonName,
+            }));
+          }
+        } catch {}
+      }
+    } catch {}
   } catch (err) {
     renderMessage(`Error: ${err.message}`);
   }
@@ -253,26 +271,39 @@ async function showSearch(query) {
   renderSkeleton(8);
 
   try {
-    const [movies, series] = await Promise.allSettled([
+    // Search TMDB and add-on catalogs in parallel
+    const [tmdbResult, movies, series] = await Promise.allSettled([
+      api.tmdb.search(query),
       api.catalog.search("movie", query),
       api.catalog.search("series", query),
     ]);
 
-    const allMetas = [];
+    const viewEl = document.getElementById("view");
+    viewEl.innerHTML = "";
+    let hasResults = false;
+
+    // TMDB results first (movies + series combined)
+    if (tmdbResult.status === "fulfilled" && tmdbResult.value.metas?.length) {
+      hasResults = true;
+      viewEl.appendChild(renderRow(tmdbResult.value.metas.slice(0, 25), { heading: "Search Results", addonName: "TMDB" }));
+    }
+
+    // Add-on results
+    const addonMetas = [];
     const seen = new Set();
     for (const r of [movies, series]) {
       if (r.status === "fulfilled") {
         for (const m of r.value.metas || []) {
-          if (!seen.has(m.id)) { seen.add(m.id); allMetas.push(m); }
+          if (!seen.has(m.id)) { seen.add(m.id); addonMetas.push(m); }
         }
       }
     }
-
-    if (!allMetas.length) {
-      renderMessage(`No results for "${query}"`);
-      return;
+    if (addonMetas.length) {
+      hasResults = true;
+      viewEl.appendChild(renderRow(addonMetas.slice(0, 25), { heading: "From Your Add-ons" }));
     }
-    renderGrid(allMetas, { heading: `Results for "${query}"` });
+
+    if (!hasResults) renderMessage(`No results for "${query}"`);
   } catch (err) {
     renderMessage(`Search failed: ${err.message}`);
   }
@@ -299,6 +330,22 @@ function openPlayer(streamUrl, opts) {
 async function showDetail(type, id) {
   renderSkeleton(1);
   try {
+    // Resolve TMDB IDs to IMDB IDs for stream compatibility
+    if (id.startsWith("tmdb:")) {
+      const tmdbId = parseInt(id.replace("tmdb:", ""));
+      try {
+        const { imdbId } = await api.tmdb.resolve(tmdbId, type);
+        if (imdbId) {
+          id = imdbId;
+        } else {
+          renderMessage("Could not find this title in streaming sources.");
+          return;
+        }
+      } catch {
+        renderMessage("Could not resolve title. Try searching by name.");
+        return;
+      }
+    }
     const { meta: metaData } = await api.meta.get(type, id);
     if (!metaData) { renderMessage("Not found"); return; }
 
