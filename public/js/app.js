@@ -39,7 +39,7 @@ function showLogin() {
   if (sidebar) sidebar.style.display = "none";
   if (topbar) topbar.style.display = "none";
   if (bottomNav) bottomNav.style.display = "none";
-  const main = document.getElementById("main-content");
+  const main = document.getElementById("view");
   main.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
       <div style="background:rgba(18,18,26,0.85);backdrop-filter:saturate(180%) blur(40px);-webkit-backdrop-filter:saturate(180%) blur(40px);border-radius:24px;padding:40px 32px;max-width:360px;width:100%;text-align:center;border:1px solid rgba(255,255,255,0.06);">
